@@ -2252,7 +2252,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
   // Delete Product
   const handleDeleteProduct = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this product?')) return;
+    const confirmMsg =
+      'WARNING: Deleting this core product will also automatically DISABLE all of its associated state & city SEO landing pages to prevent out-of-stock orders.\n\nAre you sure you want to proceed with deletion?';
+    if (!confirm(confirmMsg)) return;
     try {
       setProducts((prev) => prev.filter((p) => p._id !== id));
       const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });

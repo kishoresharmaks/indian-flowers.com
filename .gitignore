@@ -40,6 +40,7 @@ scripts/*
 !scripts/sanitize-db-image-urls.mjs
 !scripts/optimize-server-images.js
 !scripts/cleanup-duplicate-images.mjs
+!scripts/sync-disabled-products.mjs
 tests/
 *.py
 *.ps1

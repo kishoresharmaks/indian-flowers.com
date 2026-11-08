@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
@@ -6,6 +7,70 @@ import { normalizeCategoryAssignments } from '@/lib/categoryHelpers';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Automatically cascades isActive status changes or deletion disables from a Core Product
+ * to all of its associated programmatic State/City SEO Landing Products.
+ */
+async function cascadeProductStatus(
+  coreProduct: any,
+  isActive: boolean
+): Promise<{ matchedCount: number; modifiedCount: number }> {
+  if (!coreProduct || coreProduct.isSeoLanding || coreProduct.hideFromHome) {
+    return { matchedCount: 0, modifiedCount: 0 };
+  }
+
+  const cleanImg = (coreProduct.image || '').trim();
+  const cleanSlug = (coreProduct.slug || '').trim().toLowerCase();
+  const cleanName = (coreProduct.name || '').trim();
+
+  // Extract alphanumeric product code prefix (e.g., RP04, CG27, VENI09, BR06)
+  const codeMatch =
+    cleanName.match(/\b([A-Za-z]{2,6}\s*[-]?\s*\d{1,4}[A-Za-z]?)\b/) ||
+    cleanSlug.match(/\b([A-Za-z]{2,6}\s*[-]?\s*\d{1,4}[A-Za-z]?)\b/);
+  const code = codeMatch ? codeMatch[1].replace(/[-\s]/g, '').toLowerCase() : '';
+
+  const orConditions: any[] = [];
+
+  // 1. Shared Image Path
+  if (cleanImg) {
+    orConditions.push({
+      image: new RegExp(`^${cleanImg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+    });
+  }
+
+  // 2. Product Code in title or slug
+  if (code && code.length >= 3) {
+    orConditions.push({ name: new RegExp(`\\b${code}\\b`, 'i') });
+    orConditions.push({ slug: new RegExp(`\\b${code}\\b`, 'i') });
+  }
+
+  // 3. Slug prefix match (e.g., "button-rose-garland-dallas-tx" starts with "button-rose-garland-")
+  if (cleanSlug && cleanSlug.length >= 4) {
+    orConditions.push({
+      slug: new RegExp(`^${cleanSlug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-`, 'i'),
+    });
+  }
+
+  if (orConditions.length === 0) {
+    return { matchedCount: 0, modifiedCount: 0 };
+  }
+
+  const filter = {
+    _id: { $ne: coreProduct._id },
+    $or: [{ isSeoLanding: true }, { hideFromHome: true }],
+    $and: [{ $or: orConditions }],
+  };
+
+  const result = await Product.updateMany(filter, {
+    $set: { isActive: Boolean(isActive) },
+  });
+
+  return {
+    matchedCount: result.matchedCount || 0,
+    modifiedCount: result.modifiedCount || 0,
+  };
+}
 
 export async function GET(
   request: NextRequest,
@@ -56,18 +121,41 @@ export async function DELETE(
     await connectToDatabase();
     const { id } = params;
 
-    const deletedProduct = await Product.findByIdAndDelete(id);
-    if (!deletedProduct) {
+    const targetProduct = await Product.findOne(
+      mongoose.isValidObjectId(id) ? { _id: id } : { slug: id }
+    );
+    if (!targetProduct) {
       return NextResponse.json(
         { success: false, message: 'Product not found' },
         { status: 404 }
       );
     }
 
+    // Per user specification: On deleting a core product, automatically disable
+    // all its associated state SEO landing pages to prevent out-of-stock orders
+    let disabledSeoCount = 0;
+    try {
+      const cascade = await cascadeProductStatus(targetProduct, false);
+      disabledSeoCount = cascade.modifiedCount;
+    } catch (cascadeErr) {
+      console.error('[Product Delete Cascade] Failed to disable associated state pages:', cascadeErr);
+    }
+
+    const deletedProduct = await Product.findByIdAndDelete(targetProduct._id);
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
+
     return NextResponse.json({
       success: true,
-      message: 'Product deleted successfully',
+      message:
+        disabledSeoCount > 0
+          ? `Product deleted successfully. ${disabledSeoCount} associated state landing page(s) were automatically set to disabled.`
+          : 'Product deleted successfully',
       data: deletedProduct,
+      disabledSeoCount,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -203,10 +291,33 @@ export async function PUT(
       );
     }
 
+    // Cascade isActive status to associated state/SEO landing products
+    let cascadedCount = 0;
+    if (body.isActive !== undefined && !updatedProduct.isSeoLanding && !updatedProduct.hideFromHome) {
+      try {
+        const cascadeResult = await cascadeProductStatus(updatedProduct, Boolean(body.isActive));
+        cascadedCount = cascadeResult.modifiedCount;
+      } catch (cascadeErr) {
+        console.error('[Product Cascade] Error cascading status to state products:', cascadeErr);
+      }
+    }
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+      if (updatedProduct.slug) {
+        revalidatePath(`/product/${updatedProduct.slug}`);
+      }
+    } catch {}
+
     return NextResponse.json({
       success: true,
-      message: 'Product updated successfully',
+      message:
+        cascadedCount > 0
+          ? `Product updated successfully. ${cascadedCount} associated state landing page(s) were automatically ${body.isActive ? 'enabled' : 'disabled'}.`
+          : 'Product updated successfully',
       data: updatedProduct,
+      cascadedCount,
     });
   } catch (error: any) {
     return NextResponse.json(

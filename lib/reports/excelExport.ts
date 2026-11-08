@@ -38,6 +38,34 @@ const formatDateOnly = (dateVal: string | Date | undefined | null) => {
   }
 };
 
+// Helper to format a complete delivery address with Street, Apt/Suite, City, State, ZIP/Pincode, and Country
+export function formatFullAddress(ord: any): string {
+  if (!ord) return '';
+  if (ord.orderType === 'POS') return 'In-Store Pickup (Point of Sale)';
+
+  const street = (ord.streetAddress || ord.shippingAddress || '').trim();
+  const apt = (ord.aptSuite || '').trim();
+  const city = (ord.city || '').trim();
+  const state = (ord.state || '').trim();
+  const zip = (ord.zipCode || ord.pincode || '').trim();
+  const country = (ord.country || 'USA').trim();
+
+  let streetPart = street;
+  if (apt && !street.toLowerCase().includes(apt.toLowerCase())) {
+    streetPart = street ? `${street}, ${apt}` : apt;
+  }
+
+  const localityParts = [city, state].filter(Boolean).join(', ');
+  const cityStateZip = localityParts
+    ? zip
+      ? `${localityParts} ${zip}`
+      : localityParts
+    : zip;
+
+  const parts = [streetPart, cityStateZip, country].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : street || 'N/A';
+}
+
 // ============================================================================
 // 1. ORDERS REPORT EXCEL GENERATOR
 // ============================================================================
@@ -84,11 +112,13 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
       'Customer Name',
       'Customer Email',
       'Customer Phone',
-      'Delivery Address',
+      'Complete Delivery Address',
+      'Street Address',
       'City',
       'State',
       'District / County',
       'ZIP Code',
+      'Country',
       'Items Count',
       'Items Summary',
       'Subtotal ($)',
@@ -173,11 +203,13 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
       ord.customerName || 'N/A',
       ord.customerEmail || '',
       ord.customerPhone || '',
+      formatFullAddress(ord),
       ord.streetAddress || ord.shippingAddress || '',
       ord.city || '',
       ord.state || '',
       ord.district || '',
       ord.zipCode || ord.pincode || '',
+      ord.country || 'USA',
       units,
       itemsSummary,
       subtotal,
@@ -203,6 +235,8 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
   // Summary Row at the bottom
   const summaryRow = [
     `TOTALS (${orders.length} Orders)`,
+    '',
+    '',
     '',
     '',
     '',
@@ -245,11 +279,13 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
     { wch: 24 }, // Customer Name
     { wch: 26 }, // Email
     { wch: 16 }, // Phone
-    { wch: 32 }, // Address
+    { wch: 48 }, // Complete Delivery Address
+    { wch: 32 }, // Street Address
     { wch: 16 }, // City
     { wch: 8 },  // State
     { wch: 16 }, // District
     { wch: 10 }, // ZIP
+    { wch: 12 }, // Country
     { wch: 12 }, // Units
     { wch: 45 }, // Items Summary
     { wch: 14 }, // Subtotal
@@ -289,6 +325,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
       'CF.Contact',
       'CF.Order Number',
       'Item Total',
+      'CF.Delivery Address',
     ],
   ];
 
@@ -328,6 +365,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
         cfContact,
         cfOrderNumber,
         itemTotal,
+        formatFullAddress(ord),
       ]);
     });
   });
@@ -345,6 +383,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
     { wch: 30 }, // CF.Contact
     { wch: 22 }, // CF.Order Number
     { wch: 14 }, // Item Total
+    { wch: 52 }, // CF.Delivery Address
   ];
 
   // Sheet 2: Itemized Line Items Breakdown
@@ -371,7 +410,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
       'Phone No',
       'Expected Shipment Date',
       'Customer Email',
-      'Shipping Address',
+      'Complete Delivery Address (Street, Apt, City, State, ZIP, Country)',
     ],
   ];
 
@@ -418,7 +457,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
         ord.customerPhone || '',
         expectedShipmentDate,
         ord.customerEmail || '',
-        ord.streetAddress || ord.shippingAddress || '',
+        formatFullAddress(ord),
       ]);
     });
   });
@@ -443,7 +482,7 @@ export function generateOrdersWorkbook(orders: any[], filters: OrdersExportFilte
     { wch: 16 }, // Phone No
     { wch: 24 }, // Expected Shipment Date
     { wch: 26 }, // Customer Email
-    { wch: 34 }, // Shipping Address
+    { wch: 52 }, // Complete Delivery Address
   ];
 
   // Append sheets in order: 1. Fulfillment Matrix, 2. Itemized Line Items, 3. Orders Master List
