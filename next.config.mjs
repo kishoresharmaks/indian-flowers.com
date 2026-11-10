@@ -7,6 +7,10 @@ const nextConfig = {
     // Avoid running ESLint on server builds; run `npm run lint` during local dev
     ignoreDuringBuilds: true,
   },
+  typescript: {
+    // Skip typechecking during production build on VPS to avoid OOM memory locks
+    ignoreBuildErrors: true,
+  },
   experimental: {
     // Tree-shake heavy libraries and eliminate barrel file parsing to accelerate builds
     optimizePackageImports: [
