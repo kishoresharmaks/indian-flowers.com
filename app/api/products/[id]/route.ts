@@ -3,7 +3,9 @@ import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
-import { normalizeCategoryAssignments } from '@/lib/categoryHelpers';
+import Category from '@/models/Category';
+import { normalizeCategoryAssignments, validateCategoryCap, sanitizeCategorySlug } from '@/lib/categoryHelpers';
+import { captureServerEvent } from '@/lib/telemetry';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
@@ -246,16 +248,50 @@ export async function PUT(
         : '';
     }
 
+    // Cap validation: if the write explicitly updates categories, enforce maximum 4 categories
+    if (body.categories !== undefined && Array.isArray(body.categories)) {
+      const capCheck = validateCategoryCap(body.categories.length);
+      if (!capCheck.valid) {
+        return NextResponse.json(
+          { success: false, message: capCheck.error },
+          { status: 400 }
+        );
+      }
+    }
+
     // Auto-synchronize categories array to eliminate stale cross-category taxonomy pollution
     const current = await Product.findOne(
       mongoose.isValidObjectId(id) ? { _id: id } : { slug: id }
     ).lean();
 
+    let subcategoryReset = false;
     if (current) {
       const effectiveCat = (body.category !== undefined ? body.category : (current as any).category || '').trim();
       const effectiveCatSlug = (body.categorySlug !== undefined ? body.categorySlug : (current as any).categorySlug || '').trim();
-      const effectiveSubSlug = (body.subcategorySlug !== undefined ? body.subcategorySlug : (current as any).subcategorySlug || '').trim();
+      let effectiveSubSlug = (body.subcategorySlug !== undefined ? body.subcategorySlug : (current as any).subcategorySlug || '').trim();
       const rawCategories = body.categories !== undefined ? body.categories : (current as any).categories;
+
+      // If primary category changed, verify that the new category owns the subcategory
+      if (body.category !== undefined && body.category !== (current as any).category) {
+        const catDoc = await Category.findOne({
+          $or: [
+            { name: new RegExp(`^${effectiveCat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+            { slug: effectiveCatSlug || sanitizeCategorySlug(effectiveCat) },
+          ],
+        }).lean();
+
+        const activeSubSlug = effectiveSubSlug.toLowerCase();
+        const validSub = catDoc?.subcategories?.some(
+          (s: any) => (s.slug || '').toLowerCase() === activeSubSlug || s.name.toLowerCase() === (body.subcategory || '').toLowerCase()
+        );
+
+        if (!validSub && activeSubSlug) {
+          body.subcategory = '';
+          body.subcategorySlug = '';
+          effectiveSubSlug = '';
+          subcategoryReset = true;
+        }
+      }
 
       if (effectiveCat) {
         const normalized = normalizeCategoryAssignments(
@@ -289,6 +325,14 @@ export async function PUT(
         { success: false, message: 'Product not found' },
         { status: 404 }
       );
+    }
+
+    if (subcategoryReset) {
+      await captureServerEvent(request as any, 'product_subcategory_reset_on_category_switch', {
+        product_id: String(updatedProduct._id),
+        old_category: (current as any)?.category,
+        new_category: body.category,
+      }, 'admin-catalog');
     }
 
     // Cascade isActive status to associated state/SEO landing products

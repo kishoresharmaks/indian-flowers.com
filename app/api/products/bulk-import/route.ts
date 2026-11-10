@@ -97,7 +97,15 @@ export async function POST(request: NextRequest) {
 
     let createdCount = 0;
     let updatedCount = 0;
+    let secondariesUnchangedCount = 0;
+    let secondariesRemovedCount = 0;
+    let secondariesUpdatedCount = 0;
     const errors: string[] = [];
+
+    const firstRowKeys = Object.keys(rawRows[0] || {}).map((k) =>
+      k.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+    );
+    const sheetHasSecondaryColumn = firstRowKeys.some((k) => k.includes('secondarycategor'));
     const itemSummaries: {
       name: string;
       action: 'created' | 'updated' | 'skipped';
@@ -598,11 +606,13 @@ export async function POST(request: NextRequest) {
       }
 
       let invalidSecondaryReason = '';
-      for (const secName of secondaryCategoriesList) {
-        const matchSec = categoryMap.get(secName.toLowerCase()) || categoryMap.get(slugify(secName));
-        if (!matchSec) {
-          invalidSecondaryReason = `Row ${rowNum} ("${name}"): secondary category "${secName}" does not exist in the catalog; skipped.`;
-          break;
+      if (rawSecondary.toUpperCase() !== 'NONE') {
+        for (const secName of secondaryCategoriesList) {
+          const matchSec = categoryMap.get(secName.toLowerCase()) || categoryMap.get(slugify(secName));
+          if (!matchSec) {
+            invalidSecondaryReason = `Row ${rowNum} ("${name}"): secondary category "${secName}" does not exist in the catalog; skipped.`;
+            break;
+          }
         }
       }
       if (invalidSecondaryReason) {
@@ -640,9 +650,20 @@ export async function POST(request: NextRequest) {
             existingProduct.description = description;
           }
 
-          const secondaryInput = secondaryCategoriesList.length > 0
-            ? secondaryCategoriesList
-            : (existingProduct.categories || []);
+          let secondaryInput: any[] = [];
+          if (!sheetHasSecondaryColumn) {
+            secondaryInput = (existingProduct.categories || []).slice(1);
+            secondariesUnchangedCount++;
+          } else if (rawSecondary.toUpperCase() === 'NONE') {
+            secondaryInput = [];
+            secondariesRemovedCount++;
+          } else if (!rawSecondary) {
+            secondaryInput = (existingProduct.categories || []).slice(1);
+            secondariesUnchangedCount++;
+          } else {
+            secondaryInput = secondaryCategoriesList;
+            secondariesUpdatedCount++;
+          }
 
           const normExisting = normalizeCategoryAssignments(
             categoryName,
@@ -713,7 +734,17 @@ export async function POST(request: NextRequest) {
           }
           allocatedSlugs.add(uniqueSlug.toLowerCase());
 
-          const normNew = normalizeCategoryAssignments(categoryName, secondaryCategoriesList, catSlug, subSlug);
+          let newSecondaryInput: any[] = [];
+          if (rawSecondary && rawSecondary.toUpperCase() !== 'NONE') {
+            newSecondaryInput = secondaryCategoriesList;
+            secondariesUpdatedCount++;
+          } else if (rawSecondary.toUpperCase() === 'NONE') {
+            secondariesRemovedCount++;
+          } else {
+            secondariesUnchangedCount++;
+          }
+
+          const normNew = normalizeCategoryAssignments(categoryName, newSecondaryInput, catSlug, subSlug);
 
           await Product.create({
             name,
@@ -772,15 +803,22 @@ export async function POST(request: NextRequest) {
     }
 
     const appliedCount = createdCount + updatedCount;
+    const summaryMsg = appliedCount > 0
+      ? `Bulk import applied: ${createdCount} created, ${updatedCount} updated, ${errors.length} skipped. Rows with a blank Secondary Categories cell: ${secondariesUnchangedCount} (left unchanged). Rows set to NONE: ${secondariesRemovedCount} (secondaries removed).`
+      : `No products were changed. ${errors.length} row(s) were skipped; fix the listed errors and retry.`;
+
     return NextResponse.json({
       success: appliedCount > 0,
-      message: appliedCount > 0
-        ? `Bulk import applied: ${createdCount} created, ${updatedCount} updated, ${errors.length} skipped.`
-        : `No products were changed. ${errors.length} row(s) were skipped; fix the listed errors and retry.`,
+      message: summaryMsg,
       count: appliedCount,
       created: createdCount,
       updated: updatedCount,
       skipped: errors.length,
+      secondaryCategoriesSummary: {
+        unchanged: secondariesUnchangedCount,
+        removed: secondariesRemovedCount,
+        updated: secondariesUpdatedCount,
+      },
       errors: errors.length > 0 ? errors : undefined,
       items: itemSummaries,
       failedRows,

@@ -2422,7 +2422,6 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: editCatName.trim(),
-          slug: editCatSlug.trim() ? slugify(editCatSlug) : undefined,
           image: editCatImage,
           showOnHome: editCatShowOnHome,
         }),
@@ -7735,12 +7734,22 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                                 key={c._id || c.name}
                                 type="button"
                                 onClick={() => {
-                                  setProductForm((prev) => ({
-                                    ...prev,
-                                    secondaryCategories: isSelected
-                                      ? prev.secondaryCategories.filter((sc) => sc !== c.name)
-                                      : [...prev.secondaryCategories, c.name],
-                                  }));
+                                  setProductForm((prev) => {
+                                    if (isSelected) {
+                                      return {
+                                        ...prev,
+                                        secondaryCategories: prev.secondaryCategories.filter((sc) => sc !== c.name),
+                                      };
+                                    }
+                                    if (prev.secondaryCategories.length >= 3) {
+                                      alert('Maximum 3 secondary categories allowed (up to 4 categories total per product).');
+                                      return prev;
+                                    }
+                                    return {
+                                      ...prev,
+                                      secondaryCategories: [...prev.secondaryCategories, c.name],
+                                    };
+                                  });
                                 }}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 border ${
                                   isSelected
@@ -7756,6 +7765,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                         </div>
                       );
                     })()}
+                    <p className="text-[11px] text-[#64748B] pt-1">
+                      Secondary categories appear on Department Pages and Search filters. Homepage showcases strictly display items assigned in their Primary category.
+                    </p>
                   </div>
                 </div>
 
@@ -7978,42 +7990,23 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   />
                 </div>
 
-                {/* Category Slug Field (Locked by Default) */}
+                {/* Category Slug Field (Permanently Immutable to Protect SEO) */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#163B5C] uppercase tracking-wider block">
-                      Category Slug (URL) *
+                      Category Slug (Permanent SEO URL)
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setIsCatSlugLocked(!isCatSlugLocked)}
-                      className="text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded-lg border border-amber-200 transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      {isCatSlugLocked ? (
-                        <>
-                          <Lock className="w-3 h-3 text-amber-700" />
-                          <span>Edit Slug</span>
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="w-3 h-3 text-emerald-700" />
-                          <span className="text-emerald-700">Lock Slug</span>
-                        </>
-                      )}
-                    </button>
+                    <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200 flex items-center gap-1 select-none">
+                      <Lock className="w-3 h-3 text-slate-500" />
+                      <span>Permanent URL</span>
+                    </span>
                   </div>
                   <input
                     type="text"
                     required
-                    disabled={isCatSlugLocked}
+                    disabled
                     value={editCatSlug}
-                    onChange={(e) => setEditCatSlug(slugify(e.target.value))}
-                    placeholder="e.g. wedding-garlands"
-                    className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono transition-all ${
-                      isCatSlugLocked
-                        ? 'bg-stone-100 text-stone-500 border-stone-200 cursor-not-allowed select-none'
-                        : 'bg-white text-stone-800 border-amber-300 ring-2 ring-amber-100 focus:outline-none focus:border-[#ED3500]'
-                    }`}
+                    className="w-full px-4 py-2.5 rounded-xl border text-xs font-mono bg-stone-100 text-stone-500 border-stone-200 cursor-not-allowed select-none"
                   />
                   <p className="text-[10.5px] text-stone-500 flex items-center gap-1">
                     <span>Storefront URL:</span>
@@ -8021,11 +8014,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       /product-category/{editCatSlug || 'slug'}
                     </span>
                   </p>
-                  {!isCatSlugLocked && (
-                    <p className="text-[10px] text-amber-700 bg-amber-50/80 p-1.5 rounded-lg border border-amber-200/60 leading-tight">
-                      ⚠️ Changing this slug will automatically update all existing products in this category.
-                    </p>
-                  )}
+                  <p className="text-[10px] text-slate-500 bg-slate-50 p-1.5 rounded-lg border border-slate-200 leading-tight">
+                    🔒 Category slugs are permanently locked to preserve Google Search indexation and category URLs. Only the display name can be updated.
+                  </p>
                 </div>
 
                 {/* Category Image Upload */}

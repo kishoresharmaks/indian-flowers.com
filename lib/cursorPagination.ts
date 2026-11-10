@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Product, { IProduct } from '@/models/Product';
+import { resolveCategorySlug } from '@/lib/categoryResolver';
 
 export interface CursorPayload {
   id: string;
@@ -45,32 +46,17 @@ export function buildProductBaseConditions({
 
   if (categorySlug && categorySlug.toLowerCase() !== 'all') {
     const cleanCat = categorySlug.toLowerCase().trim();
-    const slugVariants = new Set<string>([cleanCat]);
-    if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-      slugVariants.add('strings-and-leaves');
-      slugVariants.add('strings-leaves');
-    } else if (cleanCat.includes('-and-')) {
-      slugVariants.add(cleanCat.replace(/-and-/g, '-'));
-    }
+    const hasSubcategory = Boolean(subcategory && subcategory.toLowerCase() !== 'all');
 
-    const escapedCat = cleanCat.replace(/-/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const catConditions: any[] = [
-      { categorySlug: { $in: Array.from(slugVariants) } },
-      { parentCategorySlug: { $in: Array.from(slugVariants) } },
-      { category: new RegExp(`^${escapedCat}$`, 'i') },
-    ];
-    // Stage 8 Subcategory Isolation Guard: Only query secondary categories for top-level departmental browsing
-    if (!subcategory || subcategory.toLowerCase() === 'all') {
-      catConditions.push({ 'categories.slug': { $in: Array.from(slugVariants) } });
+    if (!hasSubcategory) {
+      // Department "All" view:
+      // Single clean predicate matching both primary and secondary listings via compound multikey index
+      baseConditions.push({ 'categories.slug': cleanCat });
+    } else {
+      // Subcategory view:
+      // Strict primary category isolation: subcategories belong strictly to the primary category
+      baseConditions.push({ categorySlug: cleanCat });
     }
-    if (escapedCat.includes(' and ')) {
-      catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, ' & ')}$`, 'i') });
-      catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, '\\s*(&|and)\\s*')}$`, 'i') });
-    }
-    if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-      catConditions.push({ category: /^STRINGS\s*(&|and|-)\s*LEAVES$/i });
-    }
-    baseConditions.push({ $or: catConditions });
   }
 
   if (subcategory && subcategory.toLowerCase() !== 'all') {
@@ -203,108 +189,17 @@ export async function fetchCursorPaginatedProducts({
   const safeLimit = Math.min(Math.max(1, Number(limit) || 16), 48);
   const { sortField, isAscending, mongoSort } = getSortConfig(sortBy);
 
-  // 1. Build Base Match Filter
-  const baseConditions: any[] = [];
-
-  // Exclude disabled products from public storefront
-  if (!includeInactive) {
-    baseConditions.push({
-      isActive: { $ne: false },
-    });
-  }
-
-  // Exclude programmatic city/state SEO landing products from regular browsing
-  if (excludeSeo) {
-    baseConditions.push({
-      isSeoLanding: { $ne: true },
-      hideFromHome: { $ne: true },
-    });
-  }
-
-  // Category filter
-  if (categorySlug && categorySlug.toLowerCase() !== 'all') {
-    const cleanCat = categorySlug.toLowerCase().trim();
-    const slugVariants = new Set<string>([cleanCat]);
-
-    if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-      slugVariants.add('strings-and-leaves');
-      slugVariants.add('strings-leaves');
-    } else if (cleanCat.includes('-and-')) {
-      slugVariants.add(cleanCat.replace(/-and-/g, '-'));
-    }
-
-    const catSlugList = Array.from(slugVariants);
-    const escapedCat = cleanCat.replace(/-/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-    const catConditions: any[] = [
-      { categorySlug: { $in: catSlugList } },
-      { parentCategorySlug: { $in: catSlugList } },
-      { 'categories.slug': { $in: catSlugList } },
-      { category: new RegExp(`^${escapedCat}$`, 'i') },
-    ];
-
-    if (escapedCat.includes(' and ')) {
-      catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, ' & ')}$`, 'i') });
-      catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, '\\s*(&|and)\\s*')}$`, 'i') });
-    }
-
-    if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-      catConditions.push({ category: /^STRINGS\s*(&|and|-)\s*LEAVES$/i });
-    }
-
-    baseConditions.push({
-      $or: catConditions,
-    });
-  }
-
-  // Subcategory filter — strictly match the `subcategory` field only.
-  // Do NOT include categorySlug / categories.slug here; those are category-level
-  // fields and would cause over-broad matching (e.g. "Wedding Garlands" sub would
-  // return ALL 130 wedding-garlands category products instead of only those
-  // explicitly tagged with subcategory === "Wedding Garlands").
-  if (subcategory && subcategory.toLowerCase() !== 'all') {
-    const cleanSub = subcategory.trim();
-    const escapedSub = cleanSub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const spaceSub = cleanSub.replace(/-/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const slugSub = cleanSub
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-');
-    const singularSlug = slugSub.endsWith('s') ? slugSub.slice(0, -1) : slugSub;
-    const pluralSlug = slugSub.endsWith('s') ? slugSub : `${slugSub}s`;
-
-    baseConditions.push({
-      $or: [
-        { subcategory: new RegExp(`^${escapedSub}$`, 'i') },
-        { subcategory: new RegExp(`^${spaceSub}$`, 'i') },
-        { subcategorySlug: { $in: [slugSub, singularSlug, pluralSlug] } },
-      ],
-    });
-  }
-
-  // Search filter
-  if (search && search.trim()) {
-    const sanitizedQuery = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    baseConditions.push({
-      $or: [
-        { name: { $regex: sanitizedQuery, $options: 'i' } },
-        { slug: { $regex: sanitizedQuery, $options: 'i' } },
-        { description: { $regex: sanitizedQuery, $options: 'i' } },
-        { category: { $regex: sanitizedQuery, $options: 'i' } },
-        { subcategory: { $regex: sanitizedQuery, $options: 'i' } },
-        { tags: { $regex: sanitizedQuery, $options: 'i' } },
-      ],
-    });
-  }
-
-  // Base filter for counting and query
-  const countFilter = buildProductFilter({
-    categorySlug,
+  // 1. Resolve canonical category slug & build unified base conditions
+  const canonicalSlug = categorySlug ? await resolveCategorySlug(categorySlug) : undefined;
+  const baseConditions = buildProductBaseConditions({
+    categorySlug: canonicalSlug || categorySlug,
     subcategory,
     search,
     excludeSeo,
     includeInactive,
   });
+
+  const countFilter = baseConditions.length > 0 ? { $and: baseConditions } : {};
 
   // 2. Decode and Apply Cursor Condition
   const decodedCursor = decodeCursor(cursor);

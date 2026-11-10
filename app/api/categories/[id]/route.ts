@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
 import Product from '@/models/Product';
+import { invalidateCategorySlugCache } from '@/lib/categoryResolver';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
@@ -76,32 +79,15 @@ export async function PUT(
       updateData.name = name.trim();
     }
 
-    // Slug validation and uniqueness
-    if (slug !== undefined) {
-      const sanitizedSlug = slugify(slug);
-      if (!sanitizedSlug) {
-        return NextResponse.json(
-          { success: false, message: 'Category slug cannot be empty' },
-          { status: 400 }
-        );
-      }
-
-      const conflict = await Category.findOne({
-        slug: sanitizedSlug,
-        _id: { $ne: id },
-      });
-      if (conflict) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: `Category slug "${sanitizedSlug}" is already in use by "${conflict.name}"`,
-          },
-          { status: 400 }
-        );
-      }
-      updateData.slug = sanitizedSlug;
-    } else if (name !== undefined && !existingCat.slug) {
-      updateData.slug = slugify(name);
+    // Category slug is permanently immutable to protect SEO, category landing URLs, and search indexation
+    if (slug !== undefined && existingCat.slug && slugify(slug) !== existingCat.slug) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Category slugs are permanently immutable to protect SEO rankings, category URLs, and search indexation.',
+        },
+        { status: 400 }
+      );
     }
 
     if (image !== undefined) updateData.image = image;
@@ -109,37 +95,83 @@ export async function PUT(
     if (showOnHome !== undefined) updateData.showOnHome = Boolean(showOnHome);
     if (subcategories !== undefined) updateData.subcategories = subcategories;
 
-    const oldSlug = existingCat.slug;
-    const newSlug = updateData.slug || oldSlug;
+    const categorySlug = existingCat.slug;
     const oldName = existingCat.name;
     const newName = updateData.name || oldName;
 
-    const updated = await Category.findByIdAndUpdate(id, updateData, { new: true });
-
-    // Cascade update to Product collection if categorySlug or category name changed
-    if (oldSlug && newSlug && oldSlug !== newSlug) {
-      await Product.updateMany(
-        {
-          $or: [
-            { categorySlug: oldSlug },
-            { parentCategorySlug: oldSlug },
-            { 'categories.slug': oldSlug },
-          ],
-        },
-        {
-          $set: {
-            categorySlug: newSlug,
-            parentCategorySlug: newSlug,
-            ...(newName !== oldName ? { category: newName } : {}),
-          },
-        }
-      );
-    } else if (newName !== oldName) {
-      await Product.updateMany(
-        { category: oldName },
-        { $set: { category: newName } }
-      );
+    // Execute transactional update across Category and referencing Product documents
+    let session = null;
+    try {
+      session = await mongoose.startSession();
+    } catch {
+      // standalone MongoDB instances
     }
+
+    if (session) {
+      try {
+        await session.withTransaction(async () => {
+          await Category.updateOne({ _id: id }, { $set: updateData }, { session });
+
+          if (newName !== oldName && categorySlug) {
+            // arrayFilters updates every matching element safely
+            await Product.updateMany(
+              { 'categories.slug': categorySlug },
+              { $set: { 'categories.$[c].name': newName } },
+              { arrayFilters: [{ 'c.slug': categorySlug }], session }
+            );
+
+            await Product.updateMany(
+              { categorySlug },
+              { $set: { category: newName } },
+              { session }
+            );
+          }
+        });
+      } catch (txErr: any) {
+        console.warn('Transaction warning (falling back to direct updates):', txErr.message);
+        await Category.updateOne({ _id: id }, { $set: updateData });
+        if (newName !== oldName && categorySlug) {
+          await Product.updateMany(
+            { 'categories.slug': categorySlug },
+            { $set: { 'categories.$[c].name': newName } },
+            { arrayFilters: [{ 'c.slug': categorySlug }] }
+          );
+          await Product.updateMany(
+            { categorySlug },
+            { $set: { category: newName } }
+          );
+        }
+      } finally {
+        await session.endSession();
+      }
+    } else {
+      await Category.updateOne({ _id: id }, { $set: updateData });
+      if (newName !== oldName && categorySlug) {
+        await Product.updateMany(
+          { 'categories.slug': categorySlug },
+          { $set: { 'categories.$[c].name': newName } },
+          { arrayFilters: [{ 'c.slug': categorySlug }] }
+        );
+        await Product.updateMany(
+          { categorySlug },
+          { $set: { category: newName } }
+        );
+      }
+    }
+
+    // Cache invalidation & Next.js cache revalidation
+    invalidateCategorySlugCache();
+    if (categorySlug) {
+      revalidatePath(`/product-category/${categorySlug}`);
+    }
+    revalidatePath('/');
+    revalidatePath('/shop');
+    try {
+      revalidateTag('categories');
+      revalidateTag('products');
+    } catch {}
+
+    const updated = await Category.findById(id).lean();
 
     return NextResponse.json({
       success: true,

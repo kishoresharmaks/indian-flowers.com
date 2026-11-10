@@ -11,6 +11,7 @@ export interface ISubcategory {
 export interface ICategory extends Document {
   name: string;
   slug?: string;
+  legacySlugs?: string[];
   image?: string;
   order?: number;
   showOnHome?: boolean;
@@ -30,6 +31,7 @@ const CategorySchema: Schema = new Schema(
   {
     name: { type: String, required: true, unique: true, trim: true },
     slug: { type: String, trim: true, lowercase: true },
+    legacySlugs: { type: [String], default: [] },
     image: { type: String, default: '' },
     order: { type: Number, default: 0 },
     showOnHome: { type: Boolean, default: false },
@@ -39,6 +41,7 @@ const CategorySchema: Schema = new Schema(
 );
 
 CategorySchema.index({ slug: 1 }, { unique: true, sparse: true });
+CategorySchema.index({ legacySlugs: 1 }, { sparse: true });
 CategorySchema.index({ showOnHome: 1, order: 1 });
 
 CategorySchema.pre('save', function (this: ICategory, next) {

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
-import { normalizeCategoryAssignments } from '@/lib/categoryHelpers';
+import { normalizeCategoryAssignments, validateCategoryCap } from '@/lib/categoryHelpers';
+import { resolveCategorySlug } from '@/lib/categoryResolver';
 import { fetchCursorPaginatedProducts, SortOption } from '@/lib/cursorPagination';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
@@ -96,36 +97,13 @@ export async function GET(request: Request) {
       });
     }
     if (categorySlug && categorySlug !== 'All') {
-      const cleanCat = categorySlug.toLowerCase().trim();
-      const slugVariants = new Set<string>([cleanCat]);
-      if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-        slugVariants.add('strings-and-leaves');
-        slugVariants.add('strings-leaves');
-      } else if (cleanCat.includes('-and-')) {
-        slugVariants.add(cleanCat.replace(/-and-/g, '-'));
+      const canonical = await resolveCategorySlug(categorySlug);
+      const hasSub = Boolean(subcategory && subcategory !== 'All');
+      if (!hasSub) {
+        conditions.push({ 'categories.slug': canonical });
+      } else {
+        conditions.push({ categorySlug: canonical });
       }
-      const catSlugList = Array.from(slugVariants);
-      const escapedCat = cleanCat.replace(/-/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-      const catConditions: any[] = [
-        { categorySlug: { $in: catSlugList } },
-        { parentCategorySlug: { $in: catSlugList } },
-        { 'categories.slug': { $in: catSlugList } },
-        { category: new RegExp(`^${escapedCat}$`, 'i') },
-      ];
-
-      if (escapedCat.includes(' and ')) {
-        catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, ' & ')}$`, 'i') });
-        catConditions.push({ category: new RegExp(`^${escapedCat.replace(/ and /gi, '\\s*(&|and)\\s*')}$`, 'i') });
-      }
-
-      if (cleanCat === 'strings-and-leaves' || cleanCat === 'strings-leaves') {
-        catConditions.push({ category: /^STRINGS\s*(&|and|-)\s*LEAVES$/i });
-      }
-
-      conditions.push({
-        $or: catConditions,
-      });
     } else if (category && category !== 'All') {
       const sanitizedCat = category.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       conditions.push({ category: { $regex: new RegExp(`^${sanitizedCat}$`, 'i') } });
@@ -279,6 +257,16 @@ export async function POST(request: NextRequest) {
     const generatedSubSlug = subcategory
       ? subcategory.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '')
       : '';
+
+    if (Array.isArray(categories) && categories.length > 0) {
+      const capCheck = validateCategoryCap(categories.length);
+      if (!capCheck.valid) {
+        return NextResponse.json(
+          { success: false, message: capCheck.error },
+          { status: 400 }
+        );
+      }
+    }
 
     const normalized = normalizeCategoryAssignments(
       category || 'General',

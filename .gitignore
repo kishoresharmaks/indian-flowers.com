@@ -41,6 +41,9 @@ scripts/*
 !scripts/optimize-server-images.js
 !scripts/cleanup-duplicate-images.mjs
 !scripts/sync-disabled-products.mjs
+!scripts/sync-indexes.mjs
+!scripts/migrate-product-categories.mjs
+!scripts/audit-category-consistency.mjs
 tests/
 *.py
 *.ps1
@@ -84,6 +87,7 @@ next-env.d.ts
 .vercel
 
 # 7. Archives & Compressed Files
+backups/
 *.zip
 *.tar.gz
 *.tgz

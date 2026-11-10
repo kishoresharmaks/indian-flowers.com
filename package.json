@@ -16,7 +16,8 @@
     "convert:webp:db": "node scripts/convert-local-images-to-webp.mjs --update-db",
     "clean:duplicates": "node scripts/cleanup-duplicate-images.mjs",
     "optimize:images": "node scripts/optimize-server-images.js",
-    "sanitize:images": "node scripts/sanitize-db-image-urls.mjs"
+    "sanitize:images": "node scripts/sanitize-db-image-urls.mjs",
+    "backup:db": "node scripts/backup-mongodb.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
