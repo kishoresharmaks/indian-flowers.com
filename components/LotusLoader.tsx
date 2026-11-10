@@ -19,25 +19,27 @@ export default function LotusLoader({
       aria-label={label}
     >
       <div className={styles.lotusOrbit}>
-        <span className={`${styles.orbitDot} ${styles.dot1}`} />
-        <span className={`${styles.orbitDot} ${styles.dot2}`} />
-        <span className={`${styles.orbitDot} ${styles.dot3}`} />
-        <span className={`${styles.orbitDot} ${styles.dot4}`} />
+        <span className={`${styles.orbitDot} ${styles.dotRight}`} />
+        <span className={`${styles.orbitDot} ${styles.dotLeft}`} />
       </div>
 
-      <div className={styles.lotusFlower}>
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 0 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 1 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 2 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 3 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 4 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 5 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 6 }} />
-        <span className={styles.lotusPetal} style={{ ['--i' as any]: 7 }} />
-
-        <div className={styles.lotusCore}>
-          <span />
-        </div>
+      <div className={styles.logoEmblemWrap}>
+        <img
+          src="/the-indian-flowers-emblem.webp?v=5"
+          alt="Indian-Flowers.com"
+          width={124}
+          height={124}
+          loading="eager"
+          decoding="sync"
+          className={styles.logoEmblem}
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = '/the-indian-flowers-emblem.png?v=5';
+            }
+          }}
+        />
       </div>
 
       <div className={styles.lotusShadow} />
