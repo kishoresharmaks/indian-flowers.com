@@ -124,6 +124,28 @@ export default function CustomerStoreClient({
 
   // Modals & Drawers State
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+
+  const handleOpenProductModal = useCallback((prod: Product) => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('hide-lotus-loader'));
+    }
+    setSelectedProduct(prod);
+  }, []);
+
+  // Preload ProductQuickViewModal during browser idle time so quick view popup opens with 0ms latency
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const preloadModal = () => {
+        import('@/components/ProductQuickViewModal');
+      };
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(preloadModal, { timeout: 2000 });
+      } else {
+        setTimeout(preloadModal, 1500);
+      }
+    }
+  }, []);
+
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [wishlist, setWishlist] = useState<Product[]>([]);
@@ -1614,7 +1636,7 @@ export default function CustomerStoreClient({
                         isWishlisted={wishlist.some((w) => w._id === product._id)}
                         onToggleWishlist={handleToggleWishlist}
                         onAddToCart={(prod, v) => addToCart(prod, v, 1)}
-                        onProductClick={(prod) => setSelectedProduct(prod)}
+                        onProductClick={handleOpenProductModal}
                       />
                     ))}
                   </div>
@@ -1665,7 +1687,7 @@ export default function CustomerStoreClient({
                         wishlist={wishlist}
                         onToggleWishlist={handleToggleWishlist}
                         onAddToCart={(prod, v) => addToCart(prod, v, 1)}
-                        onProductClick={(prod) => setSelectedProduct(prod)}
+                        onProductClick={handleOpenProductModal}
                         loading={loadingProducts}
                       />
                     </div>
@@ -1929,7 +1951,7 @@ export default function CustomerStoreClient({
           addToCart(prod, variant, 1);
         }}
         onProductClick={(prod) => {
-          setSelectedProduct(prod);
+          handleOpenProductModal(prod);
           setIsWishlistOpen(false);
         }}
       />

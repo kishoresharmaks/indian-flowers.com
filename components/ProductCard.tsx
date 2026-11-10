@@ -158,9 +158,17 @@ export default function ProductCard({
     }
   };
 
+  const isModalTrigger = Boolean(onProductClick);
+
   const openProduct = (e?: React.MouseEvent) => {
     if (onProductClick) {
+      if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) {
+        return;
+      }
       e?.preventDefault();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('hide-lotus-loader'));
+      }
       onProductClick(product);
     }
   };
@@ -192,12 +200,21 @@ export default function ProductCard({
   };
 
   return (
-    <article className="group h-full flex flex-col bg-white rounded-xl sm:rounded-2xl border border-stone-200/80 hover:border-emerald-300/80 overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_20px_rgba(11,59,36,0.08)] transition-all duration-300 hover:-translate-y-0.5 justify-between relative">
+    <article
+      data-no-loader={isModalTrigger ? 'true' : undefined}
+      onMouseEnter={() => {
+        if (isModalTrigger) {
+          import('@/components/ProductQuickViewModal');
+        }
+      }}
+      className="group h-full flex flex-col bg-white rounded-xl sm:rounded-2xl border border-stone-200/80 hover:border-emerald-300/80 overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_20px_rgba(11,59,36,0.08)] transition-all duration-300 hover:-translate-y-0.5 justify-between relative"
+    >
       {/* 1. Top Image Container: Full-bleed clean header with subtle rounded top */}
       <div className="relative aspect-square w-full overflow-hidden bg-stone-100 rounded-t-xl sm:rounded-t-2xl">
         <Link
           href={`/product/${product.slug || product._id}`}
           onClick={openProduct}
+          data-no-loader={isModalTrigger ? 'true' : undefined}
           className="block w-full h-full relative"
         >
           <Image
@@ -278,7 +295,12 @@ export default function ProductCard({
           </div>
 
           {/* Product Title */}
-          <Link href={`/product/${product.slug || product._id}`} onClick={openProduct} className="block group/title">
+          <Link
+            href={`/product/${product.slug || product._id}`}
+            onClick={openProduct}
+            data-no-loader={isModalTrigger ? 'true' : undefined}
+            className="block group/title"
+          >
             <h3 className="text-[12.5px] sm:text-[14px] font-semibold text-stone-900 group-hover/title:text-[#0B3B24] transition-colors leading-[1.3] line-clamp-2 min-h-[33px] sm:min-h-[37px] text-left">
               {product.name}
             </h3>

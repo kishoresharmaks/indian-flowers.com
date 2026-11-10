@@ -79,6 +79,19 @@ export default function GlobalPageLoader() {
 
       const target = (e.target as HTMLElement)?.closest('a');
       if (!target) return;
+
+      // Skip elements and containers that trigger in-page modals, popups, or opt out of global page loader
+      if (
+        target.hasAttribute('data-no-loader') ||
+        target.getAttribute('data-no-loader') === 'true' ||
+        target.closest('[data-no-loader="true"]') ||
+        target.closest('[data-no-loader]') ||
+        target.hasAttribute('data-quick-view') ||
+        target.closest('[data-quick-view]')
+      ) {
+        return;
+      }
+
       const href = target.getAttribute('href');
 
       if (
