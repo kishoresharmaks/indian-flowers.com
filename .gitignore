@@ -45,6 +45,7 @@ scripts/*
 !scripts/migrate-product-categories.mjs
 !scripts/audit-category-consistency.mjs
 !scripts/backfillAdminRoles.js
+!scripts/backup-mongodb.mjs
 tests/
 *.py
 *.ps1
