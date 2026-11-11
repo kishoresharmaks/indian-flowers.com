@@ -2,18 +2,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import ContactMessage from '@/models/ContactMessage';
 import CustomOrder from '@/models/CustomOrder';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 import { sendManualReplyEmail } from '@/lib/msg91';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'mail' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();
     const body = await req.json();
     const { to, recipientName, subject, messageBody, inquiryReference, source, id } = body;
+
+    if (source === 'CUSTOM_ORDER' && !hasModulePermission(auth.actor, 'customOrders')) {
+      const customOrderCheck = await requireAdminPermission(req, { module: 'customOrders' });
+      if (!customOrderCheck?.ok) return customOrderCheck?.response ?? unauthenticatedResponse();
+    }
 
     if (!to || !to.includes('@')) {
       return NextResponse.json({ success: false, message: 'Valid recipient email is required' }, { status: 400 });

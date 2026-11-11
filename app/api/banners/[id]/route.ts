@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Banner from '@/models/Banner';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +10,10 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'banners' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const body = await request.json();
 
@@ -49,8 +51,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'banners' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const deletedBanner = await Banner.findByIdAndDelete(params.id);
     if (!deletedBanner) {

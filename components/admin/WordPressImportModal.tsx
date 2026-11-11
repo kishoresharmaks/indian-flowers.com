@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { adminFetch } from '@/lib/adminFetch';
 import {
   X,
   DownloadCloud,
@@ -68,13 +69,15 @@ export default function WordPressImportModal({
   const fetchStats = async () => {
     try {
       setLoadingStats(true);
-      const res = await fetch('/api/admin/import-woocommerce');
-      const data = await res.json();
-      if (data.success) {
+      const res = await adminFetch('/api/admin/import-woocommerce');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         setStats(data);
         if (data.remote?.totalPagesAt100) {
           setTotalPages(data.remote.totalPagesAt100);
         }
+      } else if (res.status === 401 || res.status === 403) {
+        addLog(`Permission error (${res.status}): ${data.message || 'Access denied.'}`);
       }
     } catch (err: any) {
       addLog(`Failed to fetch status: ${err.message}`);
@@ -114,7 +117,7 @@ export default function WordPressImportModal({
       addLog(`⏳ Fetching & processing Page ${page} of ${maxPages}...`);
 
       try {
-        const res = await fetch('/api/admin/import-woocommerce', {
+        const res = await adminFetch('/api/admin/import-woocommerce', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -124,7 +127,13 @@ export default function WordPressImportModal({
           }),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+
+        if (res.status === 401 || res.status === 403) {
+          addLog(`Stopped on Page ${page}: ${data.message || 'Insufficient permissions.'}`);
+          setIsImporting(false);
+          return;
+        }
 
         if (data.success) {
           localCreated += data.createdCount || 0;

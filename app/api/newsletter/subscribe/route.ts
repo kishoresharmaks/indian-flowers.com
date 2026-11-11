@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Subscriber from '@/models/Subscriber';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,8 +83,10 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'subscribers' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const subscribers = await Subscriber.find({}).sort({ createdAt: -1 });
     return NextResponse.json({
@@ -101,8 +103,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'subscribers' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {

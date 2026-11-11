@@ -4,7 +4,7 @@ import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import { normalizeCategoryAssignments } from '@/lib/categoryHelpers';
 import Category from '@/models/Category';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { normalizeDescriptionText, areVariantsEqual } from '@/lib/bulkImportHelpers';
 import { findDisallowedMarketTerm, sanitizeStorefrontCopy } from '@/lib/productWriteGuards';
 import fs from 'fs/promises';
@@ -34,8 +34,10 @@ function normalizeRow(row: Record<string, any>): Record<string, any> {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
 
     let rawRows: any[] = [];
@@ -454,26 +456,30 @@ export async function POST(request: NextRequest) {
         try {
           const matches = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
           if (matches && matches.length === 3) {
-            const rawBuffer = Buffer.from(matches[2], 'base64');
-            const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'products');
-            await fs.mkdir(uploadDir, { recursive: true });
+            let ext = matches[1].toLowerCase();
+            if (ext === 'svg+xml' || ext === 'svg') {
+              image = '';
+            } else {
+              const rawBuffer = Buffer.from(matches[2], 'base64');
+              const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'products');
+              await fs.mkdir(uploadDir, { recursive: true });
 
-            let finalBuffer = rawBuffer;
-            let filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.webp`;
+              let finalBuffer = rawBuffer;
+              let filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.webp`;
 
-            try {
-              finalBuffer = await sharp(rawBuffer)
-                .webp({ quality: 90, effort: 4 })
-                .toBuffer();
-            } catch (sharpErr) {
-              let ext = matches[1].toLowerCase();
-              if (ext === 'jpeg') ext = 'jpg';
-              if (ext === 'svg+xml') ext = 'svg';
-              filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+              try {
+                finalBuffer = await sharp(rawBuffer)
+                  .webp({ quality: 90, effort: 4 })
+                  .toBuffer();
+              } catch (sharpErr) {
+                if (ext === 'jpeg') ext = 'jpg';
+                if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
+                filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+              }
+
+              await fs.writeFile(path.join(uploadDir, filename), finalBuffer);
+              image = `/uploads/products/${filename}`;
             }
-
-            await fs.writeFile(path.join(uploadDir, filename), finalBuffer);
-            image = `/uploads/products/${filename}`;
           }
         } catch (err) {
           console.warn('Failed to save bulk-import base64 image to disk:', err);

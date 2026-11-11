@@ -5,6 +5,7 @@ import ProductGrid, { Product, ProductVariant } from './ProductGrid';
 import POSCart, { POSCartItem } from './POSCart';
 import PaymentPanel from './PaymentPanel';
 import POSReceipt from './POSReceipt';
+import { adminFetch } from '@/lib/adminFetch';
 import { RefreshCw, Play, X, Maximize2, Minimize2, Store, Clock, UserCheck, ShieldCheck, Monitor, Smartphone, AlertTriangle, ChevronRight } from 'lucide-react';
 
 interface POSCounterProps {
@@ -20,7 +21,6 @@ export default function POSCounter({
   categories,
   onRefreshProducts,
   cashierName = 'Admin Cashier',
-  cashierId = 'admin',
 }: POSCounterProps) {
   // Fullscreen Mode & Screen Size State
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -225,11 +225,9 @@ export default function POSCounter({
         discountValue,
         cashReceived: paymentMethod === 'CASH' ? cashReceived : finalTotal,
         transactionId,
-        cashierName,
-        cashierId,
       };
 
-      const res = await fetch('/api/pos', {
+      const res = await adminFetch('/api/pos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

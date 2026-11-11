@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { ADMIN_TOKEN_COOKIE, LEGACY_HOST_TOKEN_COOKIE } from '@/lib/adminConstants';
 
 export function middleware(request: NextRequest) {
   const host = request.headers.get('host') || '';
@@ -33,8 +34,8 @@ export function middleware(request: NextRequest) {
   // Protect all /admin routes except /admin/login
   if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')) {
     const adminToken =
-      request.cookies.get('admin_token')?.value ||
-      request.cookies.get('__Host-admin_token')?.value;
+      request.cookies.get(ADMIN_TOKEN_COOKIE)?.value ||
+      request.cookies.get(LEGACY_HOST_TOKEN_COOKIE)?.value;
 
     if (!adminToken) {
       const loginUrl = new URL('/admin/login', request.url);

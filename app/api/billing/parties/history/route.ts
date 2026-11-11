@@ -4,10 +4,11 @@ import Order from '@/models/Order';
 import SaleDocument from '@/models/SaleDocument';
 import PurchaseDocument from '@/models/PurchaseDocument';
 import PaymentTransaction from '@/models/PaymentTransaction';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);

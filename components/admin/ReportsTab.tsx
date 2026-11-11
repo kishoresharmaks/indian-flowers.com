@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatCurrency } from '@/lib/currency';
 import { US_STATES } from '@/lib/tax/jurisdiction';
+import { adminFetch } from '@/lib/adminFetch';
 import {
   FileSpreadsheet,
   FileText,
@@ -162,7 +163,7 @@ export default function ReportsTab() {
         if (customerState !== 'ALL') params.append('state', customerState);
       }
 
-      const res = await fetch(`/api/admin/reports?${params.toString()}`);
+      const res = await adminFetch(`/api/admin/reports?${params.toString()}`);
       if (!res.ok) {
         throw new Error('Failed to load report data');
       }
@@ -195,9 +196,9 @@ export default function ReportsTab() {
   const fetchKPIs = async () => {
     try {
       const [ordRes, custRes, pnlRes] = await Promise.all([
-        fetch('/api/admin/reports?type=orders'),
-        fetch('/api/admin/reports?type=customers'),
-        fetch('/api/admin/reports?type=pnl'),
+        adminFetch('/api/admin/reports?type=orders'),
+        adminFetch('/api/admin/reports?type=customers'),
+        adminFetch('/api/admin/reports?type=pnl'),
       ]);
       const ord = await ordRes.json();
       const cust = await custRes.json();
@@ -234,83 +235,70 @@ export default function ReportsTab() {
     customerState,
   ]);
 
+  const triggerProtectedExportDownload = async (format: 'excel' | 'pdf') => {
+    const params = new URLSearchParams();
+    params.append('type', activeTab);
+    params.append('format', format);
+    params.append('download', 'true');
+    if (startDate) params.append('startDate', startDate);
+    if (endDate) params.append('endDate', endDate);
+
+    if (activeTab === 'orders') {
+      if (orderStatus !== 'ALL') params.append('status', orderStatus);
+      if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
+      if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
+      if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
+    } else if (activeTab === 'payments') {
+      if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
+      if (payMethod !== 'ALL') params.append('paymentMethod', payMethod);
+      if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
+      if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
+    } else if (activeTab === 'customers') {
+      if (customerStatus !== 'ALL') params.append('customerStatus', customerStatus);
+      if (customerState !== 'ALL') params.append('state', customerState);
+    }
+
+    const downloadUrl = `/api/admin/reports?${params.toString()}`;
+    const res = await adminFetch(downloadUrl);
+    if (!res.ok) return;
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const fallbackExt = format === 'excel' ? 'xlsx' : 'pdf';
+    const filename = match?.[1] || `${activeTab}-report.${fallbackExt}`;
+
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1500);
+  };
+
   // Direct Excel Download Handler
-  const handleDownloadExcel = () => {
+  const handleDownloadExcel = async () => {
     setDownloading(true);
     try {
-      const params = new URLSearchParams();
-      params.append('type', activeTab);
-      params.append('format', 'excel');
-      params.append('download', 'true');
-      if (startDate) params.append('startDate', startDate);
-      if (endDate) params.append('endDate', endDate);
-
-      if (activeTab === 'orders') {
-        if (orderStatus !== 'ALL') params.append('status', orderStatus);
-        if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
-        if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
-        if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
-      } else if (activeTab === 'payments') {
-        if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
-        if (payMethod !== 'ALL') params.append('paymentMethod', payMethod);
-        if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
-        if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
-      } else if (activeTab === 'customers') {
-        if (customerStatus !== 'ALL') params.append('customerStatus', customerStatus);
-        if (customerState !== 'ALL') params.append('state', customerState);
-      }
-
-      const downloadUrl = `/api/admin/reports?${params.toString()}`;
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.setAttribute('download', '');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await triggerProtectedExportDownload('excel');
     } catch (e) {
       console.error('Download error:', e);
     } finally {
-      setTimeout(() => setDownloading(false), 1200);
+      setTimeout(() => setDownloading(false), 600);
     }
   };
 
   // Direct Vector PDF Download Handler
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     setDownloadingPdf(true);
     try {
-      const params = new URLSearchParams();
-      params.append('type', activeTab);
-      params.append('format', 'pdf');
-      params.append('download', 'true');
-      if (startDate) params.append('startDate', startDate);
-      if (endDate) params.append('endDate', endDate);
-
-      if (activeTab === 'orders') {
-        if (orderStatus !== 'ALL') params.append('status', orderStatus);
-        if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
-        if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
-        if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
-      } else if (activeTab === 'payments') {
-        if (paymentStatus !== 'ALL') params.append('paymentStatus', paymentStatus);
-        if (payMethod !== 'ALL') params.append('paymentMethod', payMethod);
-        if (orderChannel !== 'ALL') params.append('orderType', orderChannel);
-        if (refundFilter !== 'ALL') params.append('refundFilter', refundFilter);
-      } else if (activeTab === 'customers') {
-        if (customerStatus !== 'ALL') params.append('customerStatus', customerStatus);
-        if (customerState !== 'ALL') params.append('state', customerState);
-      }
-
-      const downloadUrl = `/api/admin/reports?${params.toString()}`;
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.setAttribute('download', '');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await triggerProtectedExportDownload('pdf');
     } catch (e) {
       console.error('PDF Download error:', e);
     } finally {
-      setTimeout(() => setDownloadingPdf(false), 1200);
+      setTimeout(() => setDownloadingPdf(false), 600);
     }
   };
 

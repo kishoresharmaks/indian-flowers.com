@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, CheckCircle2, UserPlus, X } from 'lucide-react';
 import PartyModal from '../shared/PartyModal';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface PurchaseBillFormProps {
   docType: 'PURCHASE_BILL' | 'PURCHASE_ORDER' | 'PURCHASE_RETURN';
@@ -36,7 +37,7 @@ export default function PurchaseBillForm({
 
   // Fetch Vendors
   useEffect(() => {
-    fetch('/api/billing/parties?type=VENDOR')
+    adminFetch('/api/billing/parties?type=VENDOR')
       .then((res) => res.json())
       .then((data) => {
         if (data.success) setVendors(data.data);
@@ -122,7 +123,7 @@ export default function PurchaseBillForm({
       setIsSubmitting(true);
       setError('');
 
-      const res = await fetch('/api/billing/purchase', {
+      const res = await adminFetch('/api/billing/purchase', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

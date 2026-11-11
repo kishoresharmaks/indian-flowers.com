@@ -44,6 +44,7 @@ scripts/*
 !scripts/sync-indexes.mjs
 !scripts/migrate-product-categories.mjs
 !scripts/audit-category-consistency.mjs
+!scripts/backfillAdminRoles.js
 tests/
 *.py
 *.ps1

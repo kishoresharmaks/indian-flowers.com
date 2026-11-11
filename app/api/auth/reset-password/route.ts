@@ -5,18 +5,16 @@ import Customer from '@/models/Customer';
 import AdminUser from '@/models/AdminUser';
 import PasswordResetToken from '@/models/PasswordResetToken';
 import { sendPasswordResetSuccessEmail } from '@/lib/passwordResetEmail';
-import { getClientIp, checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { getClientIp, checkCompositeRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { isRootOwnerEmail } from '@/lib/authCheck';
+import { BCRYPT_COST, validatePasswordStrength } from '@/lib/adminConstants';
+import { recordAdminAudit } from '@/lib/adminAudit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
     const ip = getClientIp(request);
-    const { allowed, retryAfterSeconds } = checkRateLimit(`reset-password:${ip}`, 5, 10 * 60 * 1000);
-    if (!allowed) {
-      return rateLimitResponse(retryAfterSeconds);
-    }
-
     const body = await request.json().catch(() => ({}));
     const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const token = typeof body.token === 'string' ? body.token.trim() : '';
@@ -24,10 +22,33 @@ export async function POST(request: Request) {
     const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
     const accountType = body.accountType === 'admin' ? 'admin' : 'customer';
 
+    const { allowed, retryAfterSeconds } = checkCompositeRateLimit(
+      'reset-password',
+      ip,
+      rawEmail || 'empty',
+      5,
+      25,
+      10 * 60 * 1000
+    );
+    if (!allowed) {
+      return rateLimitResponse(retryAfterSeconds);
+    }
+
     if (!rawEmail) {
       return NextResponse.json(
         { success: false, message: 'Email address is required.' },
         { status: 400 }
+      );
+    }
+
+    if (accountType === 'admin' && isRootOwnerEmail(rawEmail)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            'The root environment administrator password cannot be reset online. Update ADMIN_PASSWORD in environment variables.',
+        },
+        { status: 403 }
       );
     }
 
@@ -38,9 +59,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!newPassword || newPassword.length < 6) {
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
       return NextResponse.json(
-        { success: false, message: 'New password must be at least 6 characters long.' },
+        { success: false, message: strength.message },
         { status: 400 }
       );
     }
@@ -48,7 +70,7 @@ export async function POST(request: Request) {
     await connectToDatabase();
 
     // Query for valid unexpired token
-    const query: any = {
+    const query: Record<string, unknown> = {
       email: rawEmail,
       accountType,
       used: false,
@@ -73,8 +95,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hash the new password
-    const salt = await bcrypt.genSalt(10);
+    const salt = await bcrypt.genSalt(BCRYPT_COST);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
     let recipientName = 'Customer';
@@ -87,9 +108,32 @@ export async function POST(request: Request) {
           { status: 404 }
         );
       }
+      if (admin.isActive === false) {
+        return NextResponse.json(
+          { success: false, message: 'Account is disabled and cannot be reset.' },
+          { status: 403 }
+        );
+      }
+
       admin.passwordHash = passwordHash;
+      admin.tokenVersion = (typeof admin.tokenVersion === 'number' ? admin.tokenVersion : 0) + 1;
       await admin.save();
-      recipientName = 'Administrator';
+
+      recipientName = admin.name?.trim() || 'Team Member';
+
+      await recordAdminAudit({
+        req: request,
+        actor: {
+          id: String(admin._id),
+          email: admin.email,
+          name: recipientName,
+          role: admin.role === 'staff' ? 'staff' : 'admin',
+        },
+        action: 'auth.password_reset',
+        module: 'auth',
+        targetId: String(admin._id),
+        summary: `Completed email password reset for ${admin.email}; tokenVersion incremented to ${admin.tokenVersion}.`,
+      });
     } else {
       const customer = await Customer.findOne({ email: rawEmail });
       if (!customer) {
@@ -110,7 +154,6 @@ export async function POST(request: Request) {
     // Invalidate all remaining tokens for this email
     await PasswordResetToken.deleteMany({ email: rawEmail, accountType, _id: { $ne: resetRecord._id } });
 
-    // Send confirmation email
     try {
       await sendPasswordResetSuccessEmail({
         toEmail: rawEmail,
@@ -124,7 +167,7 @@ export async function POST(request: Request) {
       success: true,
       message: 'Password has been successfully updated! You can now sign in with your new password.',
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('API /api/auth/reset-password error:', error);
     return NextResponse.json(
       { success: false, message: 'An error occurred while resetting your password. Please try again.' },

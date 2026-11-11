@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import ContactMessage from '@/models/ContactMessage';
 import CustomOrder from '@/models/CustomOrder';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,9 @@ export interface UnifiedInboxItem {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'mail' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const canReadCustomOrders = hasModulePermission(auth.actor, 'customOrders');
 
   try {
     await connectToDatabase();
@@ -32,11 +35,18 @@ export async function GET(req: NextRequest) {
     const source = searchParams.get('source')?.trim() || 'ALL'; // ALL, CONTACT_FORM, CUSTOM_ORDER
     const status = searchParams.get('status')?.trim() || 'ALL'; // ALL, NEW, IN_PROGRESS, RESOLVED, ARCHIVED
 
+    if (source === 'CUSTOM_ORDER' && !canReadCustomOrders) {
+      const customOrderCheck = await requireAdminPermission(req, { module: 'customOrders' });
+      if (!customOrderCheck?.ok) return customOrderCheck?.response ?? unauthenticatedResponse();
+    }
+
     // 1. Fetch Contact Messages
     const contactMessages = await ContactMessage.find().sort({ createdAt: -1 }).lean();
 
-    // 2. Fetch Custom Orders (Floral Inquiries)
-    const customOrders = await CustomOrder.find().sort({ createdAt: -1 }).lean();
+    // 2. Fetch Custom Orders ONLY when actor also holds custom-orders permission
+    const customOrders = canReadCustomOrders
+      ? await CustomOrder.find().sort({ createdAt: -1 }).lean()
+      : [];
 
     // Transform into unified structure
     const unifiedItems: UnifiedInboxItem[] = [];
@@ -58,12 +68,12 @@ export async function GET(req: NextRequest) {
     });
 
     customOrders.forEach((co: any) => {
-      // Map custom order status: 'PENDING' -> 'NEW', 'REVIEWED' -> 'IN_PROGRESS', 'CONFIRMED' -> 'RESOLVED'
+      // Map current & legacy CustomOrder statuses into unified inbox buckets
       let mappedStatus: UnifiedInboxItem['status'] = 'NEW';
-      if (co.status === 'PENDING') mappedStatus = 'NEW';
-      else if (co.status === 'REVIEWED') mappedStatus = 'IN_PROGRESS';
+      if (co.status === 'NEW' || co.status === 'PENDING') mappedStatus = 'NEW';
+      else if (co.status === 'CONTACTED' || co.status === 'QUOTED' || co.status === 'REVIEWED') mappedStatus = 'IN_PROGRESS';
       else if (co.status === 'CONFIRMED' || co.status === 'COMPLETED') mappedStatus = 'RESOLVED';
-      else if (co.status === 'CANCELLED') mappedStatus = 'ARCHIVED';
+      else if (co.status === 'ARCHIVED' || co.status === 'CANCELLED') mappedStatus = 'ARCHIVED';
 
       unifiedItems.push({
         id: String(co._id),
@@ -137,7 +147,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'mail' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();
@@ -148,15 +159,20 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Missing id, source, or status' }, { status: 400 });
     }
 
+    if (source === 'CUSTOM_ORDER' && !hasModulePermission(auth.actor, 'customOrders')) {
+      const customOrderCheck = await requireAdminPermission(req, { module: 'customOrders' });
+      if (!customOrderCheck?.ok) return customOrderCheck?.response ?? unauthenticatedResponse();
+    }
+
     if (source === 'CONTACT_FORM') {
       await ContactMessage.findByIdAndUpdate(id, { $set: { status } });
     } else if (source === 'CUSTOM_ORDER') {
-      // Map inbox status back to custom order status
-      let nativeStatus = 'PENDING';
-      if (status === 'NEW') nativeStatus = 'PENDING';
-      else if (status === 'IN_PROGRESS') nativeStatus = 'REVIEWED';
+      // Map inbox status back to valid CustomOrder enum status
+      let nativeStatus = 'NEW';
+      if (status === 'NEW') nativeStatus = 'NEW';
+      else if (status === 'IN_PROGRESS') nativeStatus = 'CONTACTED';
       else if (status === 'RESOLVED') nativeStatus = 'CONFIRMED';
-      else if (status === 'ARCHIVED') nativeStatus = 'CANCELLED';
+      else if (status === 'ARCHIVED') nativeStatus = 'ARCHIVED';
 
       await CustomOrder.findByIdAndUpdate(id, { $set: { status: nativeStatus } });
     }

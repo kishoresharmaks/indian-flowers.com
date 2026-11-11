@@ -13,10 +13,22 @@ import {
   Plus,
   Users,
   Eye,
+  EyeOff,
   Edit,
   Lock,
+  ShieldCheck,
+  ShieldAlert,
   FileSpreadsheet,
 } from 'lucide-react';
+import {
+  ADMIN_FORBIDDEN_EVENT,
+  ADMIN_POS_UNLOCK_REQUIRED_EVENT,
+  AdminForbiddenEventDetail,
+  AdminSessionUser,
+  adminFetch,
+} from '@/lib/adminFetch';
+import { AdminModuleKey, getFirstPermittedTab, hasModulePermission } from '@/lib/adminModules';
+import AccessDeniedModal from '@/components/admin/AccessDeniedModal';
 import SalesTabContainer from '@/components/billing/sales/SalesTabContainer';
 import PurchaseTabContainer from '@/components/billing/purchase/PurchaseTabContainer';
 import ExpenseTabContainer from '@/components/billing/expenses/ExpenseTabContainer';
@@ -25,15 +37,41 @@ import PartyModal from '@/components/billing/shared/PartyModal';
 import CustomerLedgerModal from '@/components/billing/parties/CustomerLedgerModal';
 
 export default function AdminBillingPage() {
+  const [sessionUser, setSessionUser] = useState<AdminSessionUser | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [posUnlocked, setPosUnlocked] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+  const [verifyingUnlock, setVerifyingUnlock] = useState(false);
+
+  const [accessDenied, setAccessDenied] = useState<{
+    open: boolean;
+    moduleKey?: AdminModuleKey | 'admin' | null;
+    message?: string | null;
+  }>({ open: false });
+
   const [activeTab, setActiveTab] = useState<'sales' | 'purchase' | 'expenses' | 'reports' | 'parties'>('sales');
   const [partyFilter, setPartyFilter] = useState<'ALL' | 'CUSTOMER' | 'VENDOR'>('ALL');
   const [products, setProducts] = useState<any[]>([]);
   const [parties, setParties] = useState<any[]>([]);
   const [licenseState, setLicenseState] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [isPartyModalOpen, setIsPartyModalOpen] = useState(false);
   const [selectedPartyForLedger, setSelectedPartyForLedger] = useState<any>(null);
   const [editingParty, setEditingParty] = useState<any>(null);
+
+  const canAccessBilling = hasModulePermission(sessionUser, 'billing');
+  const canViewCustomers = hasModulePermission(sessionUser, 'customers');
+  const canViewReports = hasModulePermission(sessionUser, 'reports');
+  const firstPermittedTab = getFirstPermittedTab(sessionUser);
+
+  const navigateToPermittedWorkspace = () => {
+    const dest = firstPermittedTab
+      ? `/admin/dashboard?tab=${encodeURIComponent(firstPermittedTab)}`
+      : '/admin/dashboard';
+    window.location.assign(dest);
+  };
 
   const fetchInitialData = async () => {
     try {
@@ -41,11 +79,11 @@ export default function AdminBillingPage() {
       const timestamp = Date.now();
       const [prodRes, partyRes] = await Promise.all([
         fetch(`/api/products?t=${timestamp}`, { cache: 'no-store' }),
-        fetch(`/api/billing/parties?t=${timestamp}`, { cache: 'no-store' }),
+        adminFetch(`/api/billing/parties?t=${timestamp}`, { cache: 'no-store' }),
       ]);
 
-      const prodData = await prodRes.json();
-      const partyData = await partyRes.json();
+      const prodData = await prodRes.json().catch(() => ({}));
+      const partyData = await partyRes.json().catch(() => ({}));
 
       if (prodData.success) setProducts(prodData.data);
       if (partyData.success) setParties(partyData.data);
@@ -57,6 +95,58 @@ export default function AdminBillingPage() {
   };
 
   useEffect(() => {
+    const onForbidden = (ev: Event) => {
+      const detail = (ev as CustomEvent<AdminForbiddenEventDetail>).detail || {};
+      setAccessDenied({
+        open: true,
+        moduleKey: detail.moduleKey || 'billing',
+        message: detail.message || null,
+      });
+    };
+    const onUnlockRequired = () => {
+      setPosUnlocked(false);
+      setUnlockError('Your 4-hour verification window expired. Please verify your password again.');
+    };
+
+    window.addEventListener(ADMIN_FORBIDDEN_EVENT, onForbidden);
+    window.addEventListener(ADMIN_POS_UNLOCK_REQUIRED_EVENT, onUnlockRequired);
+    return () => {
+      window.removeEventListener(ADMIN_FORBIDDEN_EVENT, onForbidden);
+      window.removeEventListener(ADMIN_POS_UNLOCK_REQUIRED_EVENT, onUnlockRequired);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadSession = async () => {
+      try {
+        setSessionLoading(true);
+        const res = await adminFetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+
+        if (!res.ok || !data.authenticated || !data.user) {
+          window.location.assign('/admin/login?from=/admin/billing');
+          return;
+        }
+        setSessionUser(data.user);
+        setPosUnlocked(Boolean(data.posUnlocked));
+      } catch {
+        if (active) {
+          window.location.assign('/admin/login?from=/admin/billing');
+        }
+      } finally {
+        if (active) setSessionLoading(false);
+      }
+    };
+    loadSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!canAccessBilling || !posUnlocked) return;
     fetchInitialData();
     fetch('/api/license/status')
       .then((res) => res.json())
@@ -64,7 +154,152 @@ export default function AdminBillingPage() {
         if (data.success) setLicenseState(data.license);
       })
       .catch((err) => console.error(err));
-  }, []);
+  }, [canAccessBilling, posUnlocked]);
+
+  useEffect(() => {
+    if (activeTab === 'reports' && !canViewReports) {
+      setActiveTab('sales');
+    }
+  }, [activeTab, canViewReports]);
+
+  const handleVerifyUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUnlockError('');
+    if (!unlockPassword) {
+      setUnlockError('Please enter your password to unlock Billing.');
+      return;
+    }
+
+    setVerifyingUnlock(true);
+    try {
+      const res = await adminFetch('/api/auth/verify-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: unlockPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setPosUnlocked(true);
+        setUnlockPassword('');
+        setUnlockError('');
+      } else {
+        setUnlockError(data.message || 'Invalid password. Access denied.');
+      }
+    } catch {
+      setUnlockError('Network error verifying password.');
+    } finally {
+      setVerifyingUnlock(false);
+    }
+  };
+
+  if (sessionLoading) {
+    return (
+      <div className="min-h-screen bg-[#FFFCFB] flex flex-col items-center justify-center p-6 text-[#163B5C]">
+        <RefreshCw className="w-8 h-8 text-[#ED3500] animate-spin mb-3" />
+        <p className="text-sm font-bold">Checking billing access permissions...</p>
+      </div>
+    );
+  }
+
+  if (!canAccessBilling) {
+    return (
+      <div className="min-h-screen bg-[#FFFCFB] flex flex-col items-center justify-center p-6 text-center text-[#163B5C]">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-[#E8EDF2] p-8 shadow-xl space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-black">Billing Access Restricted</h1>
+          <p className="text-xs text-[#64748B] leading-relaxed">
+            Your account does not have permission to open Billing &amp; Accounting.
+          </p>
+          <button
+            type="button"
+            onClick={navigateToPermittedWorkspace}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#0B3B24] text-white text-xs font-bold hover:bg-[#1C563F] transition-colors"
+          >
+            Return to Permitted Workspace
+          </button>
+        </div>
+        <AccessDeniedModal
+          isOpen={true}
+          moduleKey="billing"
+          onClose={navigateToPermittedWorkspace}
+          onReturnToPermitted={navigateToPermittedWorkspace}
+        />
+      </div>
+    );
+  }
+
+  if (!posUnlocked) {
+    return (
+      <div className="min-h-screen bg-[#FFFCFB] text-[#163B5C] flex flex-col justify-between">
+        <header className="bg-white border-b border-[#E8EDF2] h-20 flex items-center px-4 sm:px-8">
+          <Link
+            href="/admin/dashboard"
+            className="inline-flex items-center gap-2 text-xs font-bold text-[#64748B] hover:text-[#163B5C]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Return to Admin Dashboard
+          </Link>
+        </header>
+        <main className="flex-1 flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-[#E8EDF2] shadow-xl p-7 space-y-5">
+            <div className="text-center space-y-2">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-[#0B3B24] text-white flex items-center justify-center">
+                <ShieldCheck className="w-7 h-7 text-emerald-300" />
+              </div>
+              <h1 className="text-xl font-black text-[#0B3B24]">Verify Password to Unlock Billing</h1>
+              <p className="text-xs text-[#64748B] leading-relaxed">
+                Enter your personal account password ({sessionUser?.email}) to unlock Billing &amp; Accounting for the next 4 hours.
+              </p>
+            </div>
+
+            {unlockError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {unlockError}
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyUnlock} className="space-y-4">
+              <div className="relative">
+                <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showUnlockPassword ? 'text' : 'password'}
+                  required
+                  autoFocus
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  placeholder="Enter your login password"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#E5E7EB] text-sm focus:outline-none focus:border-[#0B3B24]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowUnlockPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+                >
+                  {showUnlockPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={verifyingUnlock}
+                className="w-full py-3 rounded-xl bg-[#0B3B24] hover:bg-[#1C563F] text-white font-bold text-xs uppercase tracking-wider disabled:opacity-60 transition-colors"
+              >
+                {verifyingUnlock ? 'Verifying...' : 'Unlock Billing & Accounting'}
+              </button>
+            </form>
+          </div>
+        </main>
+        <AccessDeniedModal
+          isOpen={accessDenied.open}
+          moduleKey={accessDenied.moduleKey}
+          message={accessDenied.message}
+          onClose={() => setAccessDenied({ open: false })}
+          onReturnToPermitted={navigateToPermittedWorkspace}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FFFCFB] text-[#163B5C] flex flex-col justify-between">
@@ -109,21 +344,25 @@ export default function AdminBillingPage() {
               <span className="hidden sm:inline">Refresh Data</span>
             </button>
 
-            <Link
-              href="/admin/dashboard?tab=customers"
-              className="px-3 py-2 rounded-xl border border-[#E8EDF2] bg-white hover:bg-gray-50 text-[#163B5C] font-bold text-xs flex items-center gap-1.5 shadow-2xs"
-            >
-              <Users className="w-4 h-4 text-emerald-700" />
-              <span className="hidden sm:inline">Store Customers</span>
-            </Link>
+            {canViewCustomers && (
+              <Link
+                href="/admin/dashboard?tab=customers"
+                className="px-3 py-2 rounded-xl border border-[#E8EDF2] bg-white hover:bg-gray-50 text-[#163B5C] font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+              >
+                <Users className="w-4 h-4 text-emerald-700" />
+                <span className="hidden sm:inline">Store Customers</span>
+              </Link>
+            )}
 
-            <Link
-              href="/admin/dashboard?tab=reports"
-              className="px-3 py-2 rounded-xl border border-[#E8EDF2] bg-white hover:bg-gray-50 text-[#163B5C] font-bold text-xs flex items-center gap-1.5 shadow-2xs"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-              <span className="hidden sm:inline">Reports &amp; Excel ↗</span>
-            </Link>
+            {canViewReports && (
+              <Link
+                href="/admin/dashboard?tab=reports"
+                className="px-3 py-2 rounded-xl border border-[#E8EDF2] bg-white hover:bg-gray-50 text-[#163B5C] font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                <span className="hidden sm:inline">Reports &amp; Excel ↗</span>
+              </Link>
+            )}
 
             <button
               onClick={() => setIsPartyModalOpen(true)}
@@ -169,16 +408,18 @@ export default function AdminBillingPage() {
           >
             <Receipt className="w-4 h-4" /> 3. Daily Expenses
           </button>
-          <button
-            onClick={() => setActiveTab('reports')}
-            className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
-              activeTab === 'reports'
-                ? 'border-[#ED3500] text-[#ED3500] bg-[#FFF8F5]'
-                : 'border-transparent text-[#64748B] hover:text-[#163B5C]'
-            }`}
-          >
-            <PieChart className="w-4 h-4" /> 4. P&L & Tax Reports
-          </button>
+          {canViewReports && (
+            <button
+              onClick={() => setActiveTab('reports')}
+              className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
+                activeTab === 'reports'
+                  ? 'border-[#ED3500] text-[#ED3500] bg-[#FFF8F5]'
+                  : 'border-transparent text-[#64748B] hover:text-[#163B5C]'
+              }`}
+            >
+              <PieChart className="w-4 h-4" /> 4. P&L & Tax Reports
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('parties')}
             className={`px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
@@ -206,12 +447,18 @@ export default function AdminBillingPage() {
               GST Invoicing & Accounting is not enabled in your current subscription plan ({licenseState?.planName || 'Current Plan'}).
             </p>
             <div className="pt-2">
-              <Link
-                href="/admin/dashboard"
-                className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition inline-block"
-              >
-                Return to Dashboard & Upgrade Plan ↗
-              </Link>
+              {sessionUser?.role === 'admin' ? (
+                <Link
+                  href="/admin/dashboard?tab=subscription"
+                  className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition inline-block"
+                >
+                  Return to Dashboard & Upgrade Plan ↗
+                </Link>
+              ) : (
+                <p className="text-xs text-amber-300 font-semibold">
+                  Ask your store administrator to enable Billing in Plan &amp; Subscription.
+                </p>
+              )}
             </div>
           </div>
         ) : (
@@ -219,7 +466,9 @@ export default function AdminBillingPage() {
             {activeTab === 'sales' && <SalesTabContainer products={products} />}
             {activeTab === 'purchase' && <PurchaseTabContainer products={products} />}
             {activeTab === 'expenses' && <ExpenseTabContainer />}
-            {activeTab === 'reports' && <ReportsTabContainer />}
+            {activeTab === 'reports' && canViewReports && (
+              <ReportsTabContainer canViewReportsCenter={canViewReports} />
+            )}
             {activeTab === 'parties' && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -367,6 +616,15 @@ export default function AdminBillingPage() {
           onClose={() => setSelectedPartyForLedger(null)}
         />
       )}
+
+      <AccessDeniedModal
+        isOpen={accessDenied.open}
+        moduleKey={accessDenied.moduleKey}
+        message={accessDenied.message}
+        onClose={() => setAccessDenied({ open: false })}
+        onReturnToPermitted={() => setActiveTab('sales')}
+        returnLabel="Return to Sales Billing"
+      />
 
       {/* Footer */}
       <footer className="bg-white border-t border-[#E8EDF2] py-3.5 px-6 text-xs text-[#64748B] flex items-center justify-center mt-auto">

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X, Plus, Layers, CheckCircle2 } from 'lucide-react';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface ExpenseCategoryManagerProps {
   categories: any[];
@@ -30,7 +31,7 @@ export default function ExpenseCategoryManager({
       setIsSubmitting(true);
       setError('');
 
-      const res = await fetch('/api/billing/expense-categories', {
+      const res = await adminFetch('/api/billing/expense-categories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, description }),

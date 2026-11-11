@@ -5,7 +5,8 @@ import Customer from '@/models/Customer';
 import Expense from '@/models/Expense';
 import PurchaseDocument from '@/models/PurchaseDocument';
 import { calculatePnL } from '@/lib/pnlEngine';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import {
   generateOrdersWorkbook,
   generatePaymentsWorkbook,
@@ -22,9 +23,8 @@ import {
 } from '@/lib/reports/pdfExport';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) {
-    return unauthenticatedResponse();
-  }
+  const auth = await requireAdminPermission(req, { module: 'reports' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();
@@ -34,6 +34,17 @@ export async function GET(req: NextRequest) {
     const format = (searchParams.get('format') || 'json').toLowerCase();
     const isPdf = format === 'pdf';
     const isDownload = searchParams.get('download') === 'true' || format === 'excel' || isPdf;
+
+    if (isDownload && ['orders', 'payments', 'customers', 'users', 'pnl'].includes(type)) {
+      await recordAdminAudit({
+        req,
+        actor: auth.actor,
+        action: 'report.exported',
+        module: 'reports',
+        targetId: type,
+        summary: `Exported ${type} report (${isPdf ? 'PDF' : 'Excel'})`,
+      });
+    }
 
     const startDate = searchParams.get('startDate') || undefined;
     const endDate = searchParams.get('endDate') || undefined;

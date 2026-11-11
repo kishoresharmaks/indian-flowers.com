@@ -10,12 +10,18 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getSiteUrl } from '@/lib/siteUrl';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 const INDEXNOW_KEY = 'f30c00d778fe40aa9da89d2394597a15';
 // Bing is the primary IndexNow endpoint; it propagates to Yandex and Naver.
 const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdminPermission(req, {
+    anyOf: ['products', 'categories', 'policies', 'blogs', 'cms'],
+  });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
     const { urls } = await req.json();
 

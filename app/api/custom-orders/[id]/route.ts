@@ -1,17 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import CustomOrder from '@/models/CustomOrder';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'customOrders' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
+
+    if (body.invoiceId !== undefined || body.invoiceNumber !== undefined) {
+      if (!hasModulePermission(auth.actor, 'billing')) {
+        const billingAuth = await requireAdminPermission(request, { module: 'billing' });
+        if (!billingAuth?.ok) return billingAuth?.response ?? unauthenticatedResponse();
+      }
+    }
 
     const allowedUpdates: any = {};
     if (body.status) allowedUpdates.status = body.status;
@@ -45,8 +55,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'customOrders' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const { id } = params;
 

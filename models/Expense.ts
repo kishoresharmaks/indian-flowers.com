@@ -10,6 +10,7 @@ export interface IExpense extends Document {
   referenceNo?: string;
   notes?: string;
   date: Date;
+  createdBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +30,7 @@ const ExpenseSchema: Schema = new Schema(
     referenceNo: { type: String, default: '' },
     notes: { type: String, default: '' },
     date: { type: Date, default: Date.now },
+    createdBy: { type: String, default: '' },
   },
   { timestamps: true }
 );

@@ -2,15 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import CustomOrder from '@/models/CustomOrder';
 import SaleDocument from '@/models/SaleDocument';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { sendFloralInquiryConfirmationEmail } from '@/lib/msg91';
 import { isBeforeMinDeliveryDate, MIN_DELIVERY_LEAD_DAYS } from '@/lib/dateUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'customOrders' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const rawOrders = await CustomOrder.find({}).sort({ createdAt: -1 }).lean();
 

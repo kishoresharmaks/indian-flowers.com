@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Policy from '@/models/Policy';
 import { DEFAULT_POLICIES } from '@/lib/defaultPolicies';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +31,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'policies' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();

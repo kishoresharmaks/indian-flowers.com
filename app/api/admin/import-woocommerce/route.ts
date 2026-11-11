@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { stripHtmlTags } from '@/lib/htmlUtils';
 import fs from 'fs/promises';
 import path from 'path';
@@ -65,6 +65,9 @@ async function downloadMediaLocally(url: string): Promise<string> {
 
 // GET: Inspect status and counts from WooCommerce
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
     const res = await fetch(`${WP_API_BASE}/products?per_page=1`, {
       headers: { 'User-Agent': 'Antigravity-Audit/1.0' },
@@ -141,10 +144,10 @@ function resolveParentCategory(slug: string): { parentSlug: string; subName: str
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) {
-      return unauthenticatedResponse();
-    }
 
     await connectToDatabase();
 

@@ -5,11 +5,17 @@ import Product from '@/models/Product';
 import Party from '@/models/Party';
 import PaymentTransaction from '@/models/PaymentTransaction';
 import { generateDocPrefix, generateNextDocNumber } from '@/lib/billingUtils';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -26,7 +32,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
   const adjustedItems: { productId: string; variantName?: string; quantity: number }[] = [];
   try {
     await connectToDatabase();
@@ -115,6 +123,7 @@ export async function POST(req: NextRequest) {
         paymentStatus,
         status: 'Active',
         notes: body.notes || '',
+        createdBy: actorLabel,
       });
     } catch (createErr: any) {
       // Rollback stock changes if creation failed
@@ -170,6 +179,7 @@ export async function POST(req: NextRequest) {
           docId: String(newDoc._id),
           docNumber: docNumber,
           notes: `Initial payout for Purchase Bill #${docNumber}`,
+          createdBy: actorLabel,
         });
       } catch (payErr) {
         console.error('Warning: Failed to create initial PaymentTransaction for purchase:', payErr);
@@ -185,6 +195,15 @@ export async function POST(req: NextRequest) {
       payment_status: paymentStatus,
     }, 'admin-billing');
 
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'purchase_doc.created',
+      module: 'billing',
+      targetId: docNumber,
+      summary: `Created ${docType} ${docNumber} ($${grandTotal.toFixed(2)})`,
+    });
+
     return NextResponse.json({ success: true, data: newDoc }, { status: 201 });
   } catch (error: any) {
     await captureServerException(req, error, 'admin-billing');
@@ -193,7 +212,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
   try {
     await connectToDatabase();
     const body = await req.json();
@@ -241,6 +262,7 @@ export async function PUT(req: NextRequest) {
         paymentStatus: 'Pending',
         status: 'Active',
         notes: `Converted from PO #${poDoc.docNumber}`,
+        createdBy: actorLabel,
       });
 
       // Update vendor balance when PO is converted into a finalized purchase bill
@@ -253,7 +275,17 @@ export async function PUT(req: NextRequest) {
       // Mark PO as Converted
       poDoc.status = 'Converted';
       poDoc.convertedToDocId = String(billDoc._id);
+      poDoc.updatedBy = actorLabel;
       await poDoc.save();
+
+      await recordAdminAudit({
+        req,
+        actor: auth.actor,
+        action: 'purchase_doc.converted',
+        module: 'billing',
+        targetId: billNumber,
+        summary: `Converted PO #${poDoc.docNumber} to ${billNumber}`,
+      });
 
       return NextResponse.json({ success: true, data: billDoc });
     }

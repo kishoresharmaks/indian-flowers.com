@@ -11,7 +11,8 @@ import {
   SEED_REVIEWS,
   SEED_PRODUCTS,
 } from '@/lib/seedData';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,22 +79,25 @@ async function runSeed() {
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
-    const result = await runSeed();
-    return NextResponse.json(result, { status: 200 });
-  } catch (error: any) {
+  const auth = await requireAdminPermission(request, { adminOnly: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DB_SEED !== 'true') {
     return NextResponse.json(
-      { success: false, message: error.message || 'Seeding failed' },
-      { status: 500 }
+      { success: false, message: 'Database seeding is disabled in production.' },
+      { status: 403 }
     );
   }
-}
 
-export async function GET(request: NextRequest) {
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     const result = await runSeed();
+    await recordAdminAudit({
+      req: request,
+      actor: auth.actor,
+      action: 'seed.executed',
+      module: 'system',
+      summary: `Executed database seed (${result.counts?.products ?? 0} products, ${result.counts?.categories ?? 0} categories)`,
+    });
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {
     return NextResponse.json(

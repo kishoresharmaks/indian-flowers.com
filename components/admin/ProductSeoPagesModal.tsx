@@ -15,6 +15,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface SeoPageItem {
   _id: string;
@@ -71,7 +72,7 @@ export default function ProductSeoPagesModal({
       try {
         setLoading(true);
         setError('');
-        const res = await fetch(`/api/admin/products/${productId}/seo-pages`);
+        const res = await adminFetch(`/api/admin/products/${productId}/seo-pages`);
         const json = await res.json();
         if (json.success) {
           setSeoPages(json.data || []);

@@ -5,11 +5,17 @@ import SaleDocument from '@/models/SaleDocument';
 import PurchaseDocument from '@/models/PurchaseDocument';
 import Order from '@/models/Order';
 import Party from '@/models/Party';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -131,7 +137,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
   try {
     await connectToDatabase();
     const body = await req.json();
@@ -155,6 +163,7 @@ export async function POST(req: NextRequest) {
       docId: docId || '',
       docNumber: body.docNumber || '',
       notes: body.notes || '',
+      createdBy: actorLabel,
     });
 
     // Update document balance if docId supplied
@@ -169,6 +178,7 @@ export async function POST(req: NextRequest) {
           if (saleDoc.paidAmount >= saleDoc.grandTotal) {
             saleDoc.status = 'Completed';
           }
+          saleDoc.updatedBy = actorLabel;
           await saleDoc.save();
         } else {
           // Check if docId is an Order (Storefront or POS)
@@ -180,6 +190,7 @@ export async function POST(req: NextRequest) {
             if (newPaid >= order.totalAmount) {
               order.paymentStatus = 'Paid';
             }
+            order.updatedBy = actorLabel;
             await order.save();
           }
         }
@@ -193,6 +204,7 @@ export async function POST(req: NextRequest) {
           if (purDoc.paidAmount >= purDoc.grandTotal) {
             purDoc.status = 'Completed';
           }
+          purDoc.updatedBy = actorLabel;
           await purDoc.save();
         }
       }
@@ -211,6 +223,15 @@ export async function POST(req: NextRequest) {
       payment_mode: paymentMode || 'CASH',
       has_document: Boolean(docId),
     }, 'admin-billing');
+
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'payment.recorded',
+      module: 'billing',
+      targetId: String(txn._id),
+      summary: `Recorded ${paymentType} of $${Number(amount).toFixed(2)} for ${partyName}`,
+    });
 
     return NextResponse.json({ success: true, data: txn }, { status: 201 });
   } catch (error: any) {

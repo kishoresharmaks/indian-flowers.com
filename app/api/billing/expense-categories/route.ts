@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import ExpenseCategory from '@/models/ExpenseCategory';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     let categories = await ExpenseCategory.find().sort({ name: 1 }).lean();
@@ -30,7 +31,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const body = await req.json();

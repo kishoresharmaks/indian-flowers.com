@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  getOptionalAdminActor,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 import { DEFAULT_BLOGS, calculateReadTime, generateSlug } from '@/lib/defaultBlogs';
 
 export const dynamic = 'force-dynamic';
@@ -17,26 +22,14 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const incViews = searchParams.get('incViews') === 'true';
 
-    let blog = null;
+    let blog: any = null;
 
     if (mongoose.isValidObjectId(id)) {
-      if (incViews) {
-        blog = await Blog.findByIdAndUpdate(id, { $inc: { views: 1 } }, { new: true }).lean();
-      } else {
-        blog = await Blog.findById(id).lean();
-      }
+      blog = await Blog.findById(id).lean();
     }
 
     if (!blog) {
-      if (incViews) {
-        blog = await Blog.findOneAndUpdate(
-          { slug: id },
-          { $inc: { views: 1 } },
-          { new: true }
-        ).lean();
-      } else {
-        blog = await Blog.findOne({ slug: id }).lean();
-      }
+      blog = await Blog.findOne({ slug: id }).lean();
     }
 
     // Fallback to DEFAULT_BLOGS if not in DB yet
@@ -52,6 +45,26 @@ export async function GET(
         { success: false, message: 'Blog article not found' },
         { status: 404 }
       );
+    }
+
+    // Enforce draft visibility BEFORE incrementing view count
+    if (blog.isPublished === false) {
+      const actor = await getOptionalAdminActor(request);
+      if (!actor) {
+        return NextResponse.json(
+          { success: false, message: 'Blog article not found' },
+          { status: 404 }
+        );
+      }
+      if (!hasModulePermission(actor, 'blogs')) {
+        const perm = await requireAdminPermission(request, { module: 'blogs' });
+        if (!perm?.ok) return perm?.response ?? unauthenticatedResponse();
+      }
+    }
+
+    if (incViews && blog._id) {
+      await Blog.updateOne({ _id: blog._id }, { $inc: { views: 1 } });
+      blog = { ...blog, views: (Number(blog.views) || 0) + 1 };
     }
 
     return NextResponse.json({
@@ -71,8 +84,10 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'blogs' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
 
     const { id } = params;
@@ -173,8 +188,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'blogs' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
 
     const { id } = params;

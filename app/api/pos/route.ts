@@ -3,13 +3,22 @@ import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Order from '@/models/Order';
 import Party from '@/models/Party';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 import { formatCurrency } from '@/lib/currency';
 import { calculateSalesTax } from '@/lib/tax';
 
 export async function POST(request: NextRequest) {
-  if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(request, { module: 'pos', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const cashierName = formatActorLabel(auth.actor);
+  const cashierId = auth.actor.id;
+
   try {
     await connectToDatabase();
     const body = await request.json();
@@ -23,8 +32,6 @@ export async function POST(request: NextRequest) {
       discountValue = 0,
       cashReceived = 0,
       transactionId = '',
-      cashierName = 'Admin Cashier',
-      cashierId = 'admin',
     } = body;
 
     // 1. Basic Payload Validations
@@ -310,6 +317,15 @@ export async function POST(request: NextRequest) {
       discount_amount: discountAmount,
       payment_method: paymentMethod,
     }, `cashier:${cashierId}`);
+
+    await recordAdminAudit({
+      req: request,
+      actor: auth.actor,
+      action: 'pos.sale_completed',
+      module: 'pos',
+      targetId: invoiceNumber,
+      summary: `POS sale ${invoiceNumber} (${formatCurrency(calculatedFinalTotal)}, ${paymentMethod})`,
+    });
 
     return NextResponse.json(
       {

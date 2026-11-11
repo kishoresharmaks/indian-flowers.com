@@ -26,6 +26,7 @@ import {
   Flower2,
 } from 'lucide-react';
 import { IBlogPostItem, BLOG_CATEGORIES, DEFAULT_BLOGS } from '@/lib/defaultBlogs';
+import { adminFetch } from '@/lib/adminFetch';
 import BlogEditorModal from './BlogEditorModal';
 
 export default function BlogManagerTab() {
@@ -42,7 +43,7 @@ export default function BlogManagerTab() {
   const fetchBlogs = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/blogs?all=true');
+      const res = await adminFetch('/api/blogs?all=true');
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.data)) {
         setBlogs(data.data);
@@ -66,7 +67,7 @@ export default function BlogManagerTab() {
     if (!blog._id) return;
     try {
       const nextStatus = !blog.isPublished;
-      const res = await fetch(`/api/blogs/${blog._id}`, {
+      const res = await adminFetch(`/api/blogs/${blog._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isPublished: nextStatus }),
@@ -88,7 +89,7 @@ export default function BlogManagerTab() {
     if (!blog._id) return;
     try {
       const nextFeatured = !blog.featured;
-      const res = await fetch(`/api/blogs/${blog._id}`, {
+      const res = await adminFetch(`/api/blogs/${blog._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ featured: nextFeatured }),
@@ -114,7 +115,7 @@ export default function BlogManagerTab() {
 
     try {
       setDeletingId(blog._id);
-      const res = await fetch(`/api/blogs/${blog._id}`, {
+      const res = await adminFetch(`/api/blogs/${blog._id}`, {
         method: 'DELETE',
       });
       const data = await res.json();

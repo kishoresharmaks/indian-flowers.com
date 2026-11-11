@@ -33,7 +33,7 @@ export async function GET() {
       }
 
       const settings = await Settings.findOne({ key: 'global' }).lean();
-      const admin = await AdminUser.findOne({}).lean();
+      const admin = await AdminUser.findOne({ role: { $ne: 'staff' } }).lean();
 
       if (settings || admin) {
         configDetails = {

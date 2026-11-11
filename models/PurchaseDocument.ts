@@ -37,6 +37,8 @@ export interface IPurchaseDocument extends Document {
   status: 'Draft' | 'Active' | 'Converted' | 'Completed' | 'Cancelled';
   convertedToDocId?: string;
   notes?: string;
+  createdBy?: string;
+  updatedBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -96,6 +98,8 @@ const PurchaseDocumentSchema: Schema = new Schema(
     },
     convertedToDocId: { type: String, default: '' },
     notes: { type: String, default: '' },
+    createdBy: { type: String, default: '' },
+    updatedBy: { type: String, default: '' },
   },
   { timestamps: true }
 );

@@ -65,10 +65,24 @@ import {
   BookOpen,
   Share2,
   Globe,
+  KeyRound,
+  ShieldAlert,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { parseExcelRowsToImportItems, ParsedImportRow } from '@/lib/bulkImportHelpers';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES, DEFAULT_PICKUP_HUBS } from '@/lib/delivery';
+import {
+  ADMIN_FORBIDDEN_EVENT,
+  ADMIN_POS_UNLOCK_REQUIRED_EVENT,
+  AdminForbiddenEventDetail,
+  AdminSessionUser,
+  adminFetch,
+} from '@/lib/adminFetch';
+import { AdminModuleKey, getFirstPermittedTab, hasModulePermission } from '@/lib/adminModules';
+import { ADMIN_AUTH_ERROR_CODES } from '@/lib/adminConstants';
+import AccessDeniedModal from '@/components/admin/AccessDeniedModal';
+import ChangePasswordModal from '@/components/admin/ChangePasswordModal';
+import StaffManagementTab from '@/components/admin/StaffManagementTab';
 import POSCounter from './components/pos/POSCounter';
 import POSReceipt from './components/pos/POSReceipt';
 import SubscriptionTab from '@/components/licensing/SubscriptionTab';
@@ -261,6 +275,32 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [sessionUser, setSessionUser] = useState<AdminSessionUser | null>(null);
+  const [accessDeniedModal, setAccessDeniedModal] = useState<{
+    open: boolean;
+    moduleKey?: AdminModuleKey | 'admin' | null;
+    message?: string | null;
+  }>({ open: false });
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [dashboardToast, setDashboardToast] = useState<{
+    msg: string;
+    type: 'success' | 'error';
+  } | null>(null);
+
+  const showDashboardToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setDashboardToast({ msg, type });
+    setTimeout(() => {
+      setDashboardToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 4000);
+  };
+
+  const openAccessDenied = (
+    moduleKey?: AdminModuleKey | 'admin' | null,
+    message?: string | null
+  ) => {
+    setAccessDeniedModal({ open: true, moduleKey: moduleKey || null, message: message || null });
+  };
+
   const [activeTab, setActiveTab] = useState<
     | 'products'
     | 'categories'
@@ -277,35 +317,34 @@ export default function AdminDashboard() {
     | 'mail'
     | 'cms'
     | 'blogs'
+    | 'staff'
   >('products');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const tabParam = params.get('tab');
-      if (
-        tabParam &&
-        [
-          'products',
-          'categories',
-          'orders',
-          'banners',
-          'settings',
-          'pos',
-          'subscription',
-          'customOrders',
-          'subscribers',
-          'policies',
-          'customers',
-          'reports',
-          'mail',
-          'cms',
-          'blogs',
-        ].includes(tabParam)
-      ) {
-        setActiveTab(tabParam as any);
-      }
-    }
+    const onForbidden = (ev: Event) => {
+      const detail = (ev as CustomEvent<AdminForbiddenEventDetail>).detail || {};
+      setAccessDeniedModal({
+        open: true,
+        moduleKey: detail.moduleKey || null,
+        message: detail.message || null,
+      });
+    };
+    const onUnlockRequired = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }>).detail;
+      setIsPosUnlocked(false);
+      setTargetTabAfterUnlock('pos');
+      setSecPasswordError(
+        detail?.message || 'Your 4-hour verification expired. Enter your password to unlock POS & Billing.'
+      );
+      setIsSecModalOpen(true);
+    };
+
+    window.addEventListener(ADMIN_FORBIDDEN_EVENT, onForbidden);
+    window.addEventListener(ADMIN_POS_UNLOCK_REQUIRED_EVENT, onUnlockRequired);
+    return () => {
+      window.removeEventListener(ADMIN_FORBIDDEN_EVENT, onForbidden);
+      window.removeEventListener(ADMIN_POS_UNLOCK_REQUIRED_EVENT, onUnlockRequired);
+    };
   }, []);
   const [licenseState, setLicenseState] = useState<IClientLicenseState | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -325,7 +364,7 @@ export default function AdminDashboard() {
     setSecPasswordError('');
     setSecSubmitting(true);
     try {
-      const res = await fetch('/api/auth/verify-password', {
+      const res = await adminFetch('/api/auth/verify-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: secPasswordInput }),
@@ -544,7 +583,7 @@ export default function AdminDashboard() {
 
     try {
       setIsProcessingRefund(true);
-      const res = await fetch(`/api/orders/${refundOrderTarget._id}`, {
+      const res = await adminFetch(`/api/orders/${refundOrderTarget._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -915,7 +954,7 @@ export default function AdminDashboard() {
 
       // 2. Persist linking to database
       try {
-        await fetch(`/api/custom-orders/${orderId}`, {
+        await adminFetch(`/api/custom-orders/${orderId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -943,7 +982,7 @@ export default function AdminDashboard() {
       let docToPrint: any = null;
 
       if (inquiry.invoiceId) {
-        const res = await fetch(`/api/billing/sales?id=${inquiry.invoiceId}`);
+        const res = await adminFetch(`/api/billing/sales?id=${inquiry.invoiceId}`);
         const data = await res.json();
         if (data.success && data.data) {
           docToPrint = data.data;
@@ -951,7 +990,7 @@ export default function AdminDashboard() {
       }
 
       if (!docToPrint && inquiry.invoiceNumber) {
-        const res = await fetch(`/api/billing/sales?docNumber=${encodeURIComponent(inquiry.invoiceNumber)}`);
+        const res = await adminFetch(`/api/billing/sales?docNumber=${encodeURIComponent(inquiry.invoiceNumber)}`);
         const data = await res.json();
         if (data.success && data.data) {
           docToPrint = data.data;
@@ -959,7 +998,7 @@ export default function AdminDashboard() {
       }
 
       if (!docToPrint && inquiry.inquiryId) {
-        const res = await fetch(`/api/billing/sales?docType=SALE_INVOICE`);
+        const res = await adminFetch(`/api/billing/sales?docType=SALE_INVOICE`);
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
           const matched = data.data.find((d: any) =>
@@ -967,7 +1006,7 @@ export default function AdminDashboard() {
           );
           if (matched) {
             docToPrint = matched;
-            fetch(`/api/custom-orders/${inquiry._id}`, {
+            adminFetch(`/api/custom-orders/${inquiry._id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -1024,7 +1063,7 @@ export default function AdminDashboard() {
 
   const fetchInboxStats = async () => {
     try {
-      const res = await fetch(`/api/admin/mail/inbox?t=${Date.now()}`);
+      const res = await adminFetch(`/api/admin/mail/inbox?t=${Date.now()}`);
       const data = await res.json();
       if (data.success && data.stats) {
         setInboxNewCount(data.stats.new || 0);
@@ -1041,7 +1080,7 @@ export default function AdminDashboard() {
       if (forceSpinner || subscribers.length === 0) {
         setLoadingSubscribers(true);
       }
-      const res = await fetch(`/api/newsletter/subscribe?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await adminFetch(`/api/newsletter/subscribe?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setSubscribers(data.data);
@@ -1058,7 +1097,7 @@ export default function AdminDashboard() {
     if (!confirm(`Are you sure you want to remove "${email}" from the newsletter list?`)) return;
     try {
       setIsDeletingSubscriber(id);
-      const res = await fetch(`/api/newsletter/subscribe?id=${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/newsletter/subscribe?id=${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setSubscribers((prev) => prev.filter((s) => s._id !== id));
@@ -1096,22 +1135,72 @@ export default function AdminDashboard() {
     document.body.removeChild(link);
   };
 
-  // Fetch All Dashboard Data
+  // Fetch Dashboard Data Scoped to Actor Permissions
+  const fetchPermittedData = async (u: AdminSessionUser | null) => {
+    if (!u) return;
+    const tasks: Promise<unknown>[] = [fetchLicenseStatus()];
+
+    if (hasModulePermission(u, 'products') || hasModulePermission(u, 'pos')) {
+      tasks.push(fetchProducts(u));
+    } else {
+      setLoadingProducts(false);
+    }
+
+    if (
+      hasModulePermission(u, 'categories') ||
+      hasModulePermission(u, 'products') ||
+      hasModulePermission(u, 'pos')
+    ) {
+      tasks.push(fetchCategories());
+    } else {
+      setLoadingCategories(false);
+    }
+
+    if (hasModulePermission(u, 'orders')) {
+      tasks.push(fetchOrders());
+    } else {
+      setLoadingOrders(false);
+    }
+
+    if (hasModulePermission(u, 'banners')) {
+      tasks.push(fetchBanners());
+    } else {
+      setLoadingBanners(false);
+    }
+
+    if (hasModulePermission(u, 'settings') || hasModulePermission(u, 'cms')) {
+      tasks.push(fetchSettings());
+    } else {
+      setLoadingSettings(false);
+    }
+
+    if (hasModulePermission(u, 'customOrders')) {
+      tasks.push(fetchCustomOrders(true));
+    } else {
+      setLoadingCustomOrders(false);
+    }
+
+    if (hasModulePermission(u, 'subscribers')) {
+      tasks.push(fetchSubscribers(true));
+    } else {
+      setLoadingSubscribers(false);
+    }
+
+    if (hasModulePermission(u, 'mail')) {
+      tasks.push(fetchInboxStats());
+    }
+
+    if (hasModulePermission(u, 'customers')) {
+      tasks.push(fetchCustomerCount());
+    }
+
+    await Promise.all(tasks);
+  };
+
   const fetchAllData = async () => {
     try {
       setIsRefreshing(true);
-      await Promise.all([
-        fetchProducts(),
-        fetchCategories(),
-        fetchOrders(),
-        fetchBanners(),
-        fetchSettings(),
-        fetchCustomOrders(),
-        fetchSubscribers(),
-        fetchInboxStats(),
-        fetchLicenseStatus(),
-        fetchSeoCounts(),
-      ]);
+      await fetchPermittedData(sessionUser);
     } catch (e) {
       console.error(e);
     } finally {
@@ -1122,7 +1211,7 @@ export default function AdminDashboard() {
   // Fetch SEO Page Counts
   const fetchSeoCounts = async () => {
     try {
-      const res = await fetch('/api/admin/products/seo-counts');
+      const res = await adminFetch('/api/admin/products/seo-counts');
       const data = await res.json();
       if (data.success && data.counts) {
         setSeoCountsMap(data.counts);
@@ -1133,10 +1222,15 @@ export default function AdminDashboard() {
   };
 
   // Fetch Products
-  const fetchProducts = async () => {
+  const fetchProducts = async (userOverride?: AdminSessionUser | null) => {
     try {
       setLoadingProducts(true);
-      const res = await fetch(`/api/products?includeInactive=true&t=${Date.now()}`, { cache: 'no-store' });
+      const actor = userOverride ?? sessionUser;
+      const includeInactive = hasModulePermission(actor, 'products');
+      const res = await adminFetch(
+        `/api/products?${includeInactive ? 'includeInactive=true&' : ''}t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
       if (res.status === 401) {
         handleAdminUnauthorized();
         return;
@@ -1145,7 +1239,9 @@ export default function AdminDashboard() {
       if (data.success) {
         setProducts(data.data);
       }
-      fetchSeoCounts();
+      if (includeInactive) {
+        fetchSeoCounts();
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -1157,7 +1253,7 @@ export default function AdminDashboard() {
   const fetchCategories = async () => {
     try {
       setLoadingCategories(true);
-      const res = await fetch('/api/categories');
+      const res = await adminFetch('/api/categories');
       if (res.status === 401) {
         handleAdminUnauthorized();
         return;
@@ -1183,7 +1279,7 @@ export default function AdminDashboard() {
   const fetchOrders = async () => {
     try {
       setLoadingOrders(true);
-      const res = await fetch('/api/orders');
+      const res = await adminFetch('/api/orders');
       if (res.status === 401) {
         handleAdminUnauthorized();
         return;
@@ -1346,7 +1442,7 @@ export default function AdminDashboard() {
     setTestRateError('');
     setTestRateResult(null);
     try {
-      const res = await fetch('/api/shipping/fedex-rates', {
+      const res = await adminFetch('/api/shipping/fedex-rates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1376,7 +1472,7 @@ export default function AdminDashboard() {
     try {
       setIsSubmittingSettings(true);
       const payload = customSettings || paymentSettings;
-      const res = await fetch('/api/settings', {
+      const res = await adminFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -1384,7 +1480,7 @@ export default function AdminDashboard() {
       const data = await res.json();
       if (data.success) {
         if (customSettings) {
-          setPaymentSettings(customSettings);
+          setPaymentSettings((prev) => ({ ...prev, ...customSettings }));
         }
         setSettingsSuccess('Store settings saved successfully!');
         setTimeout(() => setSettingsSuccess(''), 3500);
@@ -1412,7 +1508,7 @@ export default function AdminDashboard() {
       if (forceSpinner || customOrders.length === 0) {
         setLoadingCustomOrders(true);
       }
-      const res = await fetch(`/api/custom-orders?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await adminFetch(`/api/custom-orders?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setCustomOrders(data.data);
@@ -1427,7 +1523,7 @@ export default function AdminDashboard() {
   // Update Custom Order Inquiry Status
   const handleUpdateCustomOrderStatus = async (id: string, newStatus: string) => {
     try {
-      const res = await fetch(`/api/custom-orders/${id}`, {
+      const res = await adminFetch(`/api/custom-orders/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
@@ -1447,7 +1543,7 @@ export default function AdminDashboard() {
   const handleDeleteCustomOrder = async (id: string) => {
     if (!confirm('Are you sure you want to delete this custom order inquiry?')) return;
     try {
-      const res = await fetch(`/api/custom-orders/${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/custom-orders/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setCustomOrders((prev) => prev.filter((item) => item._id !== id));
@@ -1496,7 +1592,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     const formData = new FormData();
     formData.append('file', file);
     formData.append('folder', folder);
-    const res = await fetch('/api/upload', {
+    const res = await adminFetch('/api/upload', {
       method: 'POST',
       body: formData,
     });
@@ -1716,7 +1812,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
     try {
       setIsSubmittingBanner(true);
-      const res = await fetch('/api/banners', {
+      const res = await adminFetch('/api/banners', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1766,7 +1862,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
     try {
       setIsSubmittingBanner(true);
-      const res = await fetch(`/api/banners/${editingBanner._id}`, {
+      const res = await adminFetch(`/api/banners/${editingBanner._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1801,7 +1897,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleDeleteBanner = async (id: string) => {
     if (!confirm('Are you sure you want to delete this banner?')) return;
     try {
-      const res = await fetch(`/api/banners/${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/banners/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         fetchBanners();
@@ -1858,12 +1954,13 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           setOptimizeStatus(`Compressing heavy image for product: ${p.name}...`);
           const compressed = await compressBase64Url(p.image, 800, 0.8);
           if (compressed.length < p.image.length) {
-            await fetch(`/api/products/${p._id}`, {
+            const upRes = await adminFetch(`/api/products/${p._id}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ ...p, image: compressed }),
             });
-            optimizedCount++;
+            if (!upRes.ok && (upRes.status === 401 || upRes.status === 403)) break;
+            if (upRes.ok) optimizedCount++;
           }
         }
       }
@@ -1874,12 +1971,13 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           setOptimizeStatus(`Compressing heavy hero banner: ${b.title}...`);
           const compressed = await compressBase64Url(b.image, 1200, 0.85);
           if (compressed.length < b.image.length) {
-            await fetch(`/api/banners/${b._id}`, {
+            const upRes = await adminFetch(`/api/banners/${b._id}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ ...b, image: compressed }),
             });
-            optimizedCount++;
+            if (!upRes.ok && (upRes.status === 401 || upRes.status === 403)) break;
+            if (upRes.ok) optimizedCount++;
           }
         }
       }
@@ -1896,7 +1994,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
   const fetchCustomerCount = async () => {
     try {
-      const res = await fetch(`/api/admin/customers?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await adminFetch(`/api/admin/customers?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && data.stats) {
         setCustomerCount(data.stats.totalCustomers || 0);
@@ -1909,43 +2007,106 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   useEffect(() => {
     const checkSession = async () => {
       try {
-        const res = await fetch('/api/auth/session');
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
         const data = await res.json();
-        if (data.authenticated) {
+        if (res.ok && data.authenticated && data.user) {
+          const user = data.user as AdminSessionUser;
+          setSessionUser(user);
           setIsAuthenticated(true);
-          fetchProducts();
-          fetchCategories();
-          fetchOrders();
-          fetchBanners();
-          fetchSettings();
-          fetchLicenseStatus();
-          fetchCustomOrders(true);
-          fetchSubscribers(true);
-          fetchInboxStats();
-          fetchCustomerCount();
+          setIsPosUnlocked(Boolean(data.posUnlocked));
 
-          // Restore product draft if returning from an auth refresh
+          const firstPermitted = getFirstPermittedTab(user);
+          const allTabs: readonly AdminModuleKey[] = [
+            'products',
+            'categories',
+            'orders',
+            'banners',
+            'settings',
+            'pos',
+            'subscription',
+            'customOrders',
+            'subscribers',
+            'policies',
+            'customers',
+            'reports',
+            'mail',
+            'cms',
+            'blogs',
+            'staff',
+          ];
+
+          // Fetch only module data the signed-in actor has access to
+          fetchPermittedData(user);
+
           if (typeof window !== 'undefined') {
+            const urlParams = new URLSearchParams(window.location.search);
+            const requestedTab = urlParams.get('tab');
+
+            // 1. Restore stashed product draft only if permitted
+            let handledDraft = false;
             try {
               const savedDraft = sessionStorage.getItem('admin_pending_product_form');
               if (savedDraft) {
-                const parsed = JSON.parse(savedDraft);
-                if (parsed.productForm) {
-                  setProductForm(parsed.productForm);
-                  if (parsed.imagePreview) setImagePreview(parsed.imagePreview);
-                  if (parsed.isEdit && parsed.editingProduct) {
-                    setEditingProduct(parsed.editingProduct);
-                  } else {
-                    setEditingProduct(null);
+                if (hasModulePermission(user, 'products')) {
+                  const parsed = JSON.parse(savedDraft);
+                  if (parsed.productForm) {
+                    setProductForm(parsed.productForm);
+                    if (parsed.imagePreview) setImagePreview(parsed.imagePreview);
+                    if (parsed.isEdit && parsed.editingProduct) {
+                      setEditingProduct(parsed.editingProduct);
+                    } else {
+                      setEditingProduct(null);
+                    }
+                    setActiveTab('products');
+                    setIsAddModalOpen(true);
+                    setProductFormSuccess('Your product draft has been restored. You can continue saving.');
+                    handledDraft = true;
                   }
-                  setActiveTab('products');
-                  setIsAddModalOpen(true);
-                  setProductFormSuccess('Your product draft has been restored. You can continue saving.');
-                  sessionStorage.removeItem('admin_pending_product_form');
+                } else {
+                  setAccessDeniedModal({ open: true, moduleKey: 'products' });
                 }
+                sessionStorage.removeItem('admin_pending_product_form');
               }
             } catch (draftErr) {
               console.warn('Could not restore product draft:', draftErr);
+            }
+
+            // 2. Validate requested ?tab= deep link against permissions
+            if (!handledDraft && requestedTab) {
+              if (requestedTab === 'billing') {
+                if (hasModulePermission(user, 'billing')) {
+                  if (data.posUnlocked) {
+                    router.replace('/admin/billing');
+                  } else {
+                    if (firstPermitted) setActiveTab(firstPermitted as any);
+                    setTargetTabAfterUnlock('billing');
+                    setIsSecModalOpen(true);
+                  }
+                } else {
+                  if (firstPermitted) setActiveTab(firstPermitted as any);
+                  setAccessDeniedModal({ open: true, moduleKey: 'billing' });
+                }
+              } else if (allTabs.includes(requestedTab as AdminModuleKey)) {
+                const modKey = requestedTab as AdminModuleKey;
+                if (hasModulePermission(user, modKey)) {
+                  if (modKey === 'pos' && !data.posUnlocked) {
+                    if (firstPermitted && firstPermitted !== 'pos') {
+                      setActiveTab(firstPermitted as any);
+                    }
+                    setTargetTabAfterUnlock('pos');
+                    setIsSecModalOpen(true);
+                  } else {
+                    setActiveTab(modKey as any);
+                  }
+                } else {
+                  if (firstPermitted) setActiveTab(firstPermitted as any);
+                  setAccessDeniedModal({ open: true, moduleKey: modKey });
+                }
+              } else if (firstPermitted) {
+                setActiveTab(firstPermitted as any);
+              }
+            } else if (!handledDraft && firstPermitted && !hasModulePermission(user, 'products')) {
+              setActiveTab(firstPermitted as any);
             }
           }
         } else {
@@ -1953,7 +2114,12 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
             typeof window !== 'undefined'
               ? `${window.location.pathname}${window.location.search || ''}`
               : '/admin/dashboard';
-          router.replace(`/admin/login?from=${encodeURIComponent(currentUrl)}&unauthorized=true`);
+          const isDisabled = data?.code === ADMIN_AUTH_ERROR_CODES.ACCOUNT_DISABLED;
+          router.replace(
+            `/admin/login?from=${encodeURIComponent(currentUrl)}&${
+              isDisabled ? 'disabled=true' : 'unauthorized=true'
+            }`
+          );
         }
       } catch (err) {
         const currentUrl =
@@ -1970,19 +2136,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   }, [router]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    if (activeTab === 'settings') {
+    if (!isAuthenticated || !sessionUser) return;
+    if (activeTab === 'settings' && hasModulePermission(sessionUser, 'settings')) {
       fetchSettings();
-    } else if (activeTab === 'subscribers') {
+    } else if (activeTab === 'subscribers' && hasModulePermission(sessionUser, 'subscribers')) {
       fetchSubscribers(false);
-    } else if (activeTab === 'customOrders') {
+    } else if (activeTab === 'customOrders' && hasModulePermission(sessionUser, 'customOrders')) {
       fetchCustomOrders(false);
-    } else if (activeTab === 'orders') {
+    } else if (activeTab === 'orders' && hasModulePermission(sessionUser, 'orders')) {
       fetchOrders();
-    } else if (activeTab === 'products') {
-      fetchProducts();
+    } else if (activeTab === 'products' && hasModulePermission(sessionUser, 'products')) {
+      fetchProducts(sessionUser);
     }
-  }, [activeTab, isAuthenticated]);
+  }, [activeTab, isAuthenticated, sessionUser]);
 
   // Handle Product Image Upload with Pure Path Storage (No Base64 in DB)
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2078,7 +2244,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         }
       }
 
-      const res = await fetch(`/api/products/export?${params.toString()}`);
+      const res = await adminFetch(`/api/products/export?${params.toString()}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.message || 'Export failed');
@@ -2183,7 +2349,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         computedSubSlug
       );
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2257,7 +2423,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     if (!confirm(confirmMsg)) return;
     try {
       setProducts((prev) => prev.filter((p) => p._id !== id));
-      const res = await fetch(`/api/products/${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/products/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         fetchProducts();
@@ -2279,7 +2445,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
       prev.map((p) => (p._id === product._id ? { ...p, isActive: nextVal } : p))
     );
     try {
-      const res = await fetch(`/api/products/${product._id}`, {
+      const res = await adminFetch(`/api/products/${product._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isActive: nextVal }),
@@ -2354,7 +2520,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
       prev.map((c) => (c._id === cat._id ? { ...c, showOnHome: nextVal } : c))
     );
     try {
-      const res = await fetch(`/api/categories/${cat._id}`, {
+      const res = await adminFetch(`/api/categories/${cat._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ showOnHome: nextVal }),
@@ -2385,7 +2551,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
     try {
       setIsSubmittingCat(true);
-      const res = await fetch('/api/categories', {
+      const res = await adminFetch('/api/categories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2417,7 +2583,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     if (!editingCategory || !editCatName.trim()) return;
     try {
       setIsSubmittingCat(true);
-      const res = await fetch(`/api/categories/${editingCategory._id}`, {
+      const res = await adminFetch(`/api/categories/${editingCategory._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2460,7 +2626,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
     try {
       setIsSubmittingSubcat(true);
-      const res = await fetch(`/api/categories/${targetCatId}/subcategories`, {
+      const res = await adminFetch(`/api/categories/${targetCatId}/subcategories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newSubcatName.trim() }),
@@ -2485,7 +2651,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     if (!inlineSubcatName.trim()) return;
     try {
       setIsSubmittingInlineSubcat(true);
-      const res = await fetch(`/api/categories/${catId}/subcategories`, {
+      const res = await adminFetch(`/api/categories/${catId}/subcategories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: inlineSubcatName.trim() }),
@@ -2509,7 +2675,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     if (!window.confirm(`Delete subcategory "${subName}" from this category?`)) return;
     try {
       const query = subId ? `subId=${encodeURIComponent(subId)}` : `name=${encodeURIComponent(subName || '')}`;
-      const res = await fetch(`/api/categories/${catId}/subcategories?${query}`, {
+      const res = await adminFetch(`/api/categories/${catId}/subcategories?${query}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -2566,7 +2732,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
     try {
       setIsSubmittingEditSubcat(true);
-      const res = await fetch(`/api/categories/${editingSubcat.catId}/subcategories`, {
+      const res = await adminFetch(`/api/categories/${editingSubcat.catId}/subcategories`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2762,11 +2928,14 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
         setImportProgressStatus(`Uploading batch ${batchNum} of ${totalBatches} (${batchItems.length} products)...`);
 
-        const res = await fetch('/api/products/bulk-import', {
+        const res = await adminFetch('/api/products/bulk-import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ rows: batchPayload }),
         });
+        if (!res.ok && (res.status === 401 || res.status === 403)) {
+          break;
+        }
 
         const data = await res.json();
         if (data.success || data.items) {
@@ -2849,7 +3018,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleDeleteCategory = async (id: string) => {
     if (!confirm('Are you sure you want to delete this category?')) return;
     try {
-      const res = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/categories/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         fetchCategories();
@@ -2868,7 +3037,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     }
   ) => {
     try {
-      const res = await fetch(`/api/orders/${orderId}`, {
+      const res = await adminFetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
@@ -2890,6 +3059,47 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/admin/login');
+  };
+
+  // Protected Products Bulk Import Template Download
+  const handleDownloadProductTemplate = async () => {
+    try {
+      const res = await adminFetch('/api/products/template');
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'IndianFlowers_Products_Bulk_Import_Template.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      console.error('Failed to download product template:', err);
+    }
+  };
+
+  // Protected Orders Excel Download
+  const handleExportOrdersExcel = async () => {
+    try {
+      const res = await adminFetch('/api/admin/reports?type=orders&format=excel&download=true');
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute(
+        'download',
+        `indian_flowers_orders_${new Date().toISOString().slice(0, 10)}.xlsx`
+      );
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      console.error('Failed to export orders Excel:', err);
+    }
   };
 
   // Metrics (Strictly verified payments only; pending COD, failed, or cancelled orders are excluded)
@@ -3056,7 +3266,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     | 'subscription'
     | 'billing'
     | 'reports'
-    | 'mail';
+    | 'mail'
+    | 'staff';
 
   interface NavItem {
     id: NavItemId;
@@ -3066,6 +3277,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     badge?: string;
     badgeColor?: string;
     locked?: boolean;
+    denied?: boolean;
     isExternal?: boolean;
     href?: string;
     action: (e?: React.MouseEvent) => void;
@@ -3076,6 +3288,14 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     items: NavItem[];
   }
 
+  const selectModuleTab = (modKey: AdminModuleKey) => {
+    if (!hasModulePermission(sessionUser, modKey)) {
+      openAccessDenied(modKey);
+      return;
+    }
+    setActiveTab(modKey as any);
+  };
+
   const navGroups: NavGroup[] = [
     {
       title: 'Store & Inventory',
@@ -3085,21 +3305,24 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           label: 'Products',
           icon: Package,
           count: products.length,
-          action: () => setActiveTab('products'),
+          denied: !hasModulePermission(sessionUser, 'products'),
+          action: () => selectModuleTab('products'),
         },
         {
           id: 'categories',
           label: 'Categories',
           icon: Layers,
           count: categories.length,
-          action: () => setActiveTab('categories'),
+          denied: !hasModulePermission(sessionUser, 'categories'),
+          action: () => selectModuleTab('categories'),
         },
         {
           id: 'orders',
           label: 'Orders',
           icon: ShoppingBag,
           count: orders.length,
-          action: () => setActiveTab('orders'),
+          denied: !hasModulePermission(sessionUser, 'orders'),
+          action: () => selectModuleTab('orders'),
         },
         {
           id: 'customOrders',
@@ -3108,14 +3331,16 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           count: customOrders.length,
           badge: newCustomOrdersCount > 0 ? `${newCustomOrdersCount} new` : undefined,
           badgeColor: 'bg-[#C85A78] text-white',
-          action: () => setActiveTab('customOrders'),
+          denied: !hasModulePermission(sessionUser, 'customOrders'),
+          action: () => selectModuleTab('customOrders'),
         },
         {
           id: 'customers',
           label: 'Customer Accounts',
           icon: Users,
           count: customerCount > 0 ? customerCount : undefined,
-          action: () => setActiveTab('customers'),
+          denied: !hasModulePermission(sessionUser, 'customers'),
+          action: () => selectModuleTab('customers'),
         },
       ],
     },
@@ -3129,21 +3354,24 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           count: inboxTotalCount > 0 ? inboxTotalCount : undefined,
           badge: inboxNewCount > 0 ? `${inboxNewCount} new` : undefined,
           badgeColor: 'bg-emerald-600 text-white',
-          action: () => setActiveTab('mail'),
+          denied: !hasModulePermission(sessionUser, 'mail'),
+          action: () => selectModuleTab('mail'),
         },
         {
           id: 'banners',
           label: 'Hero Banners',
           icon: ImageIcon,
           count: banners.length,
-          action: () => setActiveTab('banners'),
+          denied: !hasModulePermission(sessionUser, 'banners'),
+          action: () => selectModuleTab('banners'),
         },
         {
           id: 'subscribers',
           label: 'Subscribers',
           icon: Users,
           count: subscribers.length,
-          action: () => setActiveTab('subscribers'),
+          denied: !hasModulePermission(sessionUser, 'subscribers'),
+          action: () => selectModuleTab('subscribers'),
         },
         {
           id: 'policies',
@@ -3151,7 +3379,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           icon: FileText,
           badge: 'US Laws',
           badgeColor: 'bg-emerald-100 text-emerald-800',
-          action: () => setActiveTab('policies'),
+          denied: !hasModulePermission(sessionUser, 'policies'),
+          action: () => selectModuleTab('policies'),
         },
         {
           id: 'cms',
@@ -3159,7 +3388,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           icon: MessageSquareQuote,
           badge: 'Reviews & Hubs',
           badgeColor: 'bg-emerald-100 text-emerald-800',
-          action: () => setActiveTab('cms'),
+          denied: !hasModulePermission(sessionUser, 'cms'),
+          action: () => selectModuleTab('cms'),
         },
         {
           id: 'blogs',
@@ -3167,7 +3397,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           icon: BookOpen,
           badge: 'Articles & SEO',
           badgeColor: 'bg-emerald-100 text-emerald-800',
-          action: () => setActiveTab('blogs'),
+          denied: !hasModulePermission(sessionUser, 'blogs'),
+          action: () => selectModuleTab('blogs'),
         },
       ],
     },
@@ -3178,8 +3409,13 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           id: 'pos',
           label: 'POS Counter',
           icon: Store,
-          locked: !isPosUnlocked,
+          locked: hasModulePermission(sessionUser, 'pos') && !isPosUnlocked,
+          denied: !hasModulePermission(sessionUser, 'pos'),
           action: () => {
+            if (!hasModulePermission(sessionUser, 'pos')) {
+              openAccessDenied('pos');
+              return;
+            }
             if (isPosUnlocked) {
               setActiveTab('pos');
             } else {
@@ -3192,10 +3428,16 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           id: 'billing',
           label: 'Billing & Accounting ↗',
           icon: DollarSign,
-          locked: !isPosUnlocked,
+          locked: hasModulePermission(sessionUser, 'billing') && !isPosUnlocked,
+          denied: !hasModulePermission(sessionUser, 'billing'),
           isExternal: true,
           href: '/admin/billing',
           action: (e?: React.MouseEvent) => {
+            if (!hasModulePermission(sessionUser, 'billing')) {
+              e?.preventDefault();
+              openAccessDenied('billing');
+              return;
+            }
             if (!isPosUnlocked) {
               e?.preventDefault();
               setTargetTabAfterUnlock('billing');
@@ -3209,7 +3451,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           icon: FileSpreadsheet,
           badge: 'Excel',
           badgeColor: 'bg-emerald-600 text-white',
-          action: () => setActiveTab('reports'),
+          denied: !hasModulePermission(sessionUser, 'reports'),
+          action: () => selectModuleTab('reports'),
         },
       ],
     },
@@ -3217,10 +3460,20 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
       title: 'System & License',
       items: [
         {
+          id: 'staff',
+          label: 'Staff Management',
+          icon: Users,
+          badge: sessionUser?.role === 'admin' ? 'Admin' : undefined,
+          badgeColor: 'bg-[#0B3B24] text-white',
+          denied: !hasModulePermission(sessionUser, 'staff'),
+          action: () => selectModuleTab('staff'),
+        },
+        {
           id: 'settings',
           label: 'Store Settings',
           icon: Settings,
-          action: () => setActiveTab('settings'),
+          denied: !hasModulePermission(sessionUser, 'settings'),
+          action: () => selectModuleTab('settings'),
         },
         {
           id: 'subscription',
@@ -3233,7 +3486,8 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                 : `${licenseState.daysRemaining}d`
               : undefined,
           badgeColor: 'bg-amber-500 text-white',
-          action: () => setActiveTab('subscription'),
+          denied: !hasModulePermission(sessionUser, 'subscription'),
+          action: () => selectModuleTab('subscription'),
         },
       ],
     },
@@ -3303,6 +3557,11 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
       desc: 'Software license management, active features, and subscription validity',
       icon: ShieldCheck,
     },
+    staff: {
+      label: 'Staff Management & Access Control',
+      desc: 'Create staff accounts, assign module permissions, reset passwords & inspect audit logs',
+      icon: Users,
+    },
     reports: {
       label: 'Reports & Exports',
       desc: 'Export detailed financial and customer Excel spreadsheets',
@@ -3310,7 +3569,15 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
     },
   };
 
-  const activeMeta = currentTabMeta[activeTab] || currentTabMeta.products;
+  const firstPermittedTab = getFirstPermittedTab(sessionUser);
+  const hasAnyPermittedModule = firstPermittedTab !== null;
+  const activeMeta = hasAnyPermittedModule
+    ? currentTabMeta[activeTab] || currentTabMeta.products
+    : {
+        label: 'Limited Access Workspace',
+        desc: 'No dashboard modules are currently enabled for your account',
+        icon: ShieldAlert,
+      };
   const ActiveHeaderIcon = activeMeta.icon;
 
   return (
@@ -3368,9 +3635,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   <div className="space-y-1">
                     {group.items.map((item) => {
                       const ItemIcon = item.icon;
-                      const isActive = activeTab === item.id;
+                      const isActive = !item.denied && activeTab === item.id;
 
-                      if (item.isExternal && item.href) {
+                      if (item.isExternal && item.href && !item.denied) {
                         return (
                           <Link
                             key={item.id}
@@ -3394,7 +3661,15 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                               <span>{item.label}</span>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              {item.locked && <Lock className="w-3 h-3 text-amber-500" />}
+                              {item.locked && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                                  title="Verify password to unlock"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Unlock
+                                </span>
+                              )}
                               <ExternalLink className="w-3 h-3 text-slate-400" />
                             </div>
                           </Link>
@@ -3410,7 +3685,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                             setIsMobileMenuOpen(false);
                           }}
                           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                            isActive
+                            item.denied
+                              ? 'text-slate-400 hover:bg-slate-50/70 opacity-80'
+                              : isActive
                               ? 'bg-[#FFF8F5] text-[#ED3500] font-extrabold border-l-4 border-[#ED3500]'
                               : 'text-slate-600 hover:text-[#163B5C] hover:bg-slate-50'
                           }`}
@@ -3418,32 +3695,53 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                           <div className="flex items-center gap-2.5">
                             <ItemIcon
                               className={`w-4 h-4 shrink-0 ${
-                                isActive ? 'text-[#ED3500]' : 'text-slate-400'
+                                item.denied
+                                  ? 'text-slate-300'
+                                  : isActive
+                                  ? 'text-[#ED3500]'
+                                  : 'text-slate-400'
                               }`}
                             />
                             <span>{item.label}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            {item.locked && <Lock className="w-3 h-3 text-amber-500" />}
-                            {item.badge ? (
-                              <span
-                                className={`px-1.5 py-0.5 text-[10px] font-black rounded-full leading-none ${
-                                  item.badgeColor || 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                {item.badge}
+                            {item.denied ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                                <Lock className="w-2.5 h-2.5" />
+                                No Access
                               </span>
-                            ) : item.count !== undefined ? (
-                              <span
-                                className={`px-1.5 py-0.5 text-[10.5px] font-bold rounded-md leading-none ${
-                                  isActive
-                                    ? 'bg-[#ED3500]/10 text-[#ED3500]'
-                                    : 'bg-slate-100 text-slate-500'
-                                }`}
-                              >
-                                {item.count}
-                              </span>
-                            ) : null}
+                            ) : (
+                              <>
+                                {item.locked && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                                    title="Verify password to unlock"
+                                  >
+                                    <Lock className="w-2.5 h-2.5" />
+                                    Unlock
+                                  </span>
+                                )}
+                                {item.badge ? (
+                                  <span
+                                    className={`px-1.5 py-0.5 text-[10px] font-black rounded-full leading-none ${
+                                      item.badgeColor || 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {item.badge}
+                                  </span>
+                                ) : item.count !== undefined ? (
+                                  <span
+                                    className={`px-1.5 py-0.5 text-[10.5px] font-bold rounded-md leading-none ${
+                                      isActive
+                                        ? 'bg-[#ED3500]/10 text-[#ED3500]'
+                                        : 'bg-slate-100 text-slate-500'
+                                    }`}
+                                  >
+                                    {item.count}
+                                  </span>
+                                ) : null}
+                              </>
+                            )}
                           </div>
                         </button>
                       );
@@ -3455,6 +3753,38 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
             {/* Drawer Footer Actions */}
             <div className="p-3 border-t border-[#E2E8F0] space-y-2 bg-slate-50">
+              {sessionUser && (
+                <div className="px-3 py-2 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#163B5C] truncate">
+                      {sessionUser.name || sessionUser.email}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">{sessionUser.email}</p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                      sessionUser.role === 'admin'
+                        ? 'bg-[#0B3B24] text-white'
+                        : 'bg-emerald-100 text-emerald-900'
+                    }`}
+                  >
+                    {sessionUser.role}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsChangePasswordOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-xs font-bold text-[#163B5C]"
+              >
+                <span className="flex items-center gap-2">
+                  <KeyRound className="w-3.5 h-3.5 text-slate-500" />
+                  Change My Password
+                </span>
+              </button>
               <Link
                 href="/"
                 target="_blank"
@@ -3543,9 +3873,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const ItemIcon = item.icon;
-                  const isActive = activeTab === item.id;
+                  const isActive = !item.denied && activeTab === item.id;
 
-                  if (item.isExternal && item.href) {
+                  if (item.isExternal && item.href && !item.denied) {
                     return (
                       <Link
                         key={item.id}
@@ -3574,7 +3904,15 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                         </div>
                         {!isSidebarCollapsed && (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {item.locked && <Lock className="w-3 h-3 text-amber-500" />}
+                            {item.locked && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                                title="Verify password to unlock"
+                              >
+                                <Lock className="w-2.5 h-2.5" />
+                                Unlock
+                              </span>
+                            )}
                             <ExternalLink className="w-3 h-3 text-slate-400" />
                           </div>
                         )}
@@ -3587,11 +3925,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       key={item.id}
                       type="button"
                       onClick={() => item.action()}
-                      title={item.label}
+                      title={
+                        item.denied
+                          ? `${item.label} — No Access`
+                          : item.locked
+                          ? `${item.label} — Verify password to unlock`
+                          : item.label
+                      }
                       className={`w-full group flex items-center ${
                         isSidebarCollapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2.5'
                       } rounded-xl text-xs font-bold transition-all text-left ${
-                        isActive
+                        item.denied
+                          ? 'text-slate-400 hover:bg-slate-50/80 opacity-80'
+                          : isActive
                           ? 'bg-[#FFF8F5] text-[#ED3500] font-extrabold border-l-4 border-[#ED3500] shadow-2xs'
                           : 'text-slate-600 hover:text-[#163B5C] hover:bg-slate-50'
                       }`}
@@ -3599,7 +3945,11 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       <div className="flex items-center gap-2.5 min-w-0">
                         <ItemIcon
                           className={`w-4 h-4 shrink-0 transition-colors ${
-                            isActive ? 'text-[#ED3500]' : 'text-slate-400 group-hover:text-slate-600'
+                            item.denied
+                              ? 'text-slate-300'
+                              : isActive
+                              ? 'text-[#ED3500]'
+                              : 'text-slate-400 group-hover:text-slate-600'
                           }`}
                         />
                         {!isSidebarCollapsed && (
@@ -3608,26 +3958,43 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       </div>
                       {!isSidebarCollapsed && (
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {item.locked && <Lock className="w-3 h-3 text-amber-500" />}
-                          {item.badge ? (
-                            <span
-                              className={`px-1.5 py-0.5 text-[10px] font-black rounded-full leading-none ${
-                                item.badgeColor || 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {item.badge}
+                          {item.denied ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-bold rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                              <Lock className="w-2.5 h-2.5" />
+                              No Access
                             </span>
-                          ) : item.count !== undefined ? (
-                            <span
-                              className={`px-1.5 py-0.5 text-[10.5px] font-bold rounded-md leading-none ${
-                                isActive
-                                  ? 'bg-[#ED3500]/10 text-[#ED3500]'
-                                  : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200'
-                              }`}
-                            >
-                              {item.count}
-                            </span>
-                          ) : null}
+                          ) : (
+                            <>
+                              {item.locked && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                                  title="Verify password to unlock"
+                                >
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Unlock
+                                </span>
+                              )}
+                              {item.badge ? (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10px] font-black rounded-full leading-none ${
+                                    item.badgeColor || 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                              ) : item.count !== undefined ? (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10.5px] font-bold rounded-md leading-none ${
+                                    isActive
+                                      ? 'bg-[#ED3500]/10 text-[#ED3500]'
+                                      : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200'
+                                  }`}
+                                >
+                                  {item.count}
+                                </span>
+                              ) : null}
+                            </>
+                          )}
                         </div>
                       )}
                     </button>
@@ -3640,6 +4007,38 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
         {/* Sidebar Footer */}
         <div className="p-3 border-t border-[#E2E8F0] space-y-1.5 bg-slate-50/60 shrink-0">
+          {!isSidebarCollapsed && sessionUser && (
+            <div className="px-3 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#163B5C] truncate">
+                  {sessionUser.name || sessionUser.email}
+                </p>
+                <p className="text-[10px] text-slate-500 truncate">{sessionUser.email}</p>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase shrink-0 ${
+                  sessionUser.role === 'admin'
+                    ? 'bg-[#0B3B24] text-white'
+                    : 'bg-emerald-100 text-emerald-900'
+                }`}
+              >
+                {sessionUser.role}
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsChangePasswordOpen(true)}
+            title="Change My Password"
+            className={`w-full flex items-center ${
+              isSidebarCollapsed ? 'justify-center p-2' : 'gap-2 px-3 py-2'
+            } rounded-xl text-xs font-semibold text-slate-600 hover:text-[#163B5C] hover:bg-white border border-transparent hover:border-slate-200 transition-all`}
+          >
+            <KeyRound className="w-4 h-4 text-slate-400 shrink-0" />
+            {!isSidebarCollapsed && <span className="truncate">Change Password</span>}
+          </button>
+
           <Link
             href="/"
             target="_blank"
@@ -3678,11 +4077,13 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
       {/* 3. MAIN DASHBOARD CONTENT WORKSPACE */}
       <div id="admin-main-scroll" className="flex-1 min-w-0 flex flex-col h-full overflow-y-auto bg-[#F8FAFC]">
-        {/* Expiry & Grace Period Alert Banner */}
-        <GracePeriodBanner
-          license={licenseState}
-          onOpenRenewal={() => setActiveTab('subscription')}
-        />
+        {/* Expiry & Grace Period Alert Banner (Admin Only) */}
+        {hasModulePermission(sessionUser, 'subscription') && (
+          <GracePeriodBanner
+            license={licenseState}
+            onOpenRenewal={() => selectModuleTab('subscription')}
+          />
+        )}
 
         {/* Sticky Top Utility Header */}
         <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20 shadow-2xs shrink-0">
@@ -3715,47 +4116,50 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
             {/* Right: Quick Action Controls */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('subscription')}
-                className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs ${
-                  activeTab === 'subscription'
-                    ? 'bg-amber-500 text-white border-amber-600'
-                    : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900'
-                }`}
-                title="Manage Software License & Subscription Plan"
-              >
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 ${
-                    activeTab === 'subscription' ? 'text-white' : 'text-amber-600'
+              {hasModulePermission(sessionUser, 'subscription') && (
+                <button
+                  type="button"
+                  onClick={() => selectModuleTab('subscription')}
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs ${
+                    activeTab === 'subscription'
+                      ? 'bg-amber-500 text-white border-amber-600'
+                      : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900'
                   }`}
-                />
-                <span className="hidden xl:inline">Plan &amp; Subscription</span>
-                {licenseState?.daysRemaining !== undefined && licenseState.daysRemaining <= 7 && (
-                  <span className="px-1.5 py-0.2 text-[10px] font-black bg-amber-600 text-white rounded-full">
-                    {licenseState.daysRemaining <= 0 ? '!' : `${licenseState.daysRemaining}d`}
-                  </span>
+                  title="Manage Software License & Subscription Plan"
+                >
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 ${
+                      activeTab === 'subscription' ? 'text-white' : 'text-amber-600'
+                    }`}
+                  />
+                  <span className="hidden xl:inline">Plan &amp; Subscription</span>
+                  {licenseState?.daysRemaining !== undefined && licenseState.daysRemaining <= 7 && (
+                    <span className="px-1.5 py-0.2 text-[10px] font-black bg-amber-600 text-white rounded-full">
+                      {licenseState.daysRemaining <= 0 ? '!' : `${licenseState.daysRemaining}d`}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {hasModulePermission(sessionUser, 'products') &&
+                hasModulePermission(sessionUser, 'banners') && (
+                  <button
+                    type="button"
+                    onClick={handleOptimizeExistingDatabaseImages}
+                    disabled={isOptimizingDb}
+                    className="px-3 py-1.5 sm:py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs"
+                    title="Compress heavy existing images in database down to ~40KB"
+                  >
+                    <Zap
+                      className={`w-3.5 h-3.5 text-emerald-600 ${
+                        isOptimizingDb ? 'animate-bounce' : ''
+                      }`}
+                    />
+                    <span className="hidden md:inline">
+                      {isOptimizingDb ? 'Optimizing...' : 'Optimize DB Images'}
+                    </span>
+                  </button>
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOptimizeExistingDatabaseImages}
-                disabled={isOptimizingDb}
-                className="px-3 py-1.5 sm:py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs"
-                title="Compress heavy existing images in database down to ~40KB"
-              >
-                <Zap
-                  className={`w-3.5 h-3.5 text-emerald-600 ${
-                    isOptimizingDb ? 'animate-bounce' : ''
-                  }`}
-                />
-                <span className="hidden md:inline">
-                  {isOptimizingDb ? 'Optimizing...' : 'Optimize DB Images'}
-                </span>
-              </button>
 
               <button
                 type="button"
@@ -3809,87 +4213,111 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
         {/* Main Workspace Body */}
         <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full flex-1">
-          {/* Metric Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-[#ED3500]/10 text-[#ED3500] flex items-center justify-center">
-                <Package className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
-                  Total Products
-                </span>
-                <span className="text-2xl font-black text-[#163B5C]">
-                  {products.length}
-                </span>
-              </div>
-            </div>
+          {/* Metric Summary Cards (Scoped by User Permissions) */}
+          {(hasModulePermission(sessionUser, 'products') ||
+            hasModulePermission(sessionUser, 'categories') ||
+            hasModulePermission(sessionUser, 'orders')) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {hasModulePermission(sessionUser, 'products') && (
+                <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-[#ED3500]/10 text-[#ED3500] flex items-center justify-center">
+                    <Package className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
+                      Total Products
+                    </span>
+                    <span className="text-2xl font-black text-[#163B5C]">
+                      {products.length}
+                    </span>
+                  </div>
+                </div>
+              )}
 
-            <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
-                <Layers className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
-                  Total Categories
-                </span>
-                <span className="text-2xl font-black text-[#163B5C]">
-                  {categories.length}
-                </span>
-              </div>
-            </div>
+              {hasModulePermission(sessionUser, 'categories') && (
+                <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+                    <Layers className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
+                      Total Categories
+                    </span>
+                    <span className="text-2xl font-black text-[#163B5C]">
+                      {categories.length}
+                    </span>
+                  </div>
+                </div>
+              )}
 
-            <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                <Clock className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
-                  Pending Orders
-                </span>
-                <span className="text-2xl font-black text-[#163B5C]">
-                  {pendingOrdersCount}
-                </span>
-              </div>
-            </div>
+              {hasModulePermission(sessionUser, 'orders') && (
+                <>
+                  <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+                      <Clock className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
+                        Pending Orders
+                      </span>
+                      <span className="text-2xl font-black text-[#163B5C]">
+                        {pendingOrdersCount}
+                      </span>
+                    </div>
+                  </div>
 
-            <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                <DollarSign className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
-                  Total Revenue
-                </span>
-                <span className="text-2xl font-black text-[#ED3500]">
-                  {formatCurrency(totalRevenue)}
-                </span>
-                <span className="text-[10px] font-semibold text-emerald-700 block">
-                  Verified payments only
-                </span>
-              </div>
+                  <div className="p-5 rounded-2xl bg-white border border-[#E8EDF2] shadow-sm flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+                      <DollarSign className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider block">
+                        Total Revenue
+                      </span>
+                      <span className="text-2xl font-black text-[#ED3500]">
+                        {formatCurrency(totalRevenue)}
+                      </span>
+                      <span className="text-[10px] font-semibold text-emerald-700 block">
+                        Verified payments only
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
+          )}
 
           {/* Mobile-Only Horizontal Quick Navigation Pills (Zero Native Scrollbars, Hidden on lg:) */}
           <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {navGroups.flatMap((g) => g.items).map((item) => {
               const ItemIcon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = !item.denied && activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => item.action()}
                   className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                    isActive
+                    item.denied
+                      ? 'bg-slate-50 text-slate-400 border border-slate-200 opacity-80'
+                      : isActive
                       ? 'bg-[#ED3500] text-white shadow-xs'
                       : 'bg-white text-slate-600 border border-[#E2E8F0] hover:bg-slate-50'
                   }`}
                 >
                   <ItemIcon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
-                  {item.count !== undefined && (
+                  {item.denied ? (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-500 leading-none">
+                      <Lock className="w-2.5 h-2.5" />
+                      No Access
+                    </span>
+                  ) : item.locked ? (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700 border border-amber-200 leading-none">
+                      <Lock className="w-2.5 h-2.5" />
+                      Unlock
+                    </span>
+                  ) : item.count !== undefined ? (
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full leading-none ${
                         isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
@@ -3897,14 +4325,49 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                     >
                       {item.count}
                     </span>
-                  )}
+                  ) : null}
                 </button>
               );
             })}
           </div>
 
+          {/* Zero-Permitted-Modules Fallback */}
+          {sessionUser && !hasAnyPermittedModule && (
+            <div className="bg-white rounded-3xl border border-[#E8EDF2] p-8 sm:p-12 text-center max-w-xl mx-auto shadow-sm space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-8 h-8" />
+              </div>
+              <h3 className="text-xl font-black text-[#163B5C]">
+                No Modules Enabled Yet
+              </h3>
+              <p className="text-sm text-[#64748B] leading-relaxed">
+                Your account (<span className="font-bold text-[#163B5C]">{sessionUser.email}</span>) does not currently have access to any admin modules. Please contact an administrator to assign permissions.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                {!sessionUser.isRootAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsChangePasswordOpen(true)}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#163B5C] text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    <span>Change Password</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="px-4 py-2.5 rounded-xl bg-[#0B3B24] hover:bg-[#134633] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          )}
+
         {/* Products Management View */}
-        {activeTab === 'products' && (
+        {activeTab === 'products' && hasModulePermission(sessionUser, 'products') && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-[#E8EDF2] shadow-sm">
               <div>
@@ -3912,15 +4375,15 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                 <p className="text-xs text-[#64748B]">Manage, edit, and organize all {products.length} store products</p>
               </div>
               <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
-                <a
-                  href="/api/products/template"
-                  download="IndianFlowers_Products_Bulk_Import_Template.xlsx"
+                <button
+                  type="button"
+                  onClick={handleDownloadProductTemplate}
                   className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 shrink-0"
                   title="Download sample Excel (.xlsx) file with categories, subcategories, instructions, and sample products"
                 >
                   <Download className="w-4 h-4 text-emerald-700" />
                   <span>Excel Template</span>
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleExportProductsToExcel('core', 'all')}
@@ -4405,7 +4868,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Categories Management View */}
-        {activeTab === 'categories' && (
+        {activeTab === 'categories' && hasModulePermission(sessionUser, 'categories') && (
           <div className="space-y-6 animate-fadeIn">
             {/* Top Grid: Create Category & Add Subcategory */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -4822,7 +5285,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Customer Orders Management View with High-Density Tabular UI & Search */}
-        {activeTab === 'orders' && (
+        {activeTab === 'orders' && hasModulePermission(sessionUser, 'orders') && (
           <div className="space-y-6">
             {/* Top Orders Header & Filter Controls Bar */}
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-[#E8EDF2] shadow-sm space-y-4">
@@ -4845,24 +5308,28 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       <span>Consolidated Packing List</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('reports')}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Reports &amp; Custom Filters</span>
-                    </button>
+                    {hasModulePermission(sessionUser, 'reports') && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => selectModuleTab('reports')}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Reports &amp; Custom Filters</span>
+                        </button>
 
-                    <a
-                      href="/api/admin/reports?type=orders&format=excel&download=true"
-                      download
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs"
-                      title="Directly download Orders Excel (.xlsx) with Fulfillment Matrix and Itemized Line Items"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Export Orders (.xlsx)</span>
-                    </a>
+                        <button
+                          type="button"
+                          onClick={handleExportOrdersExcel}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs"
+                          title="Directly download Orders Excel (.xlsx) with Fulfillment Matrix and Itemized Line Items"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Export Orders (.xlsx)</span>
+                        </button>
+                      </>
+                    )}
                     <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0">
                       <button
                         type="button"
@@ -5287,7 +5754,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Hero Banners Management View */}
-        {activeTab === 'banners' && (
+        {activeTab === 'banners' && hasModulePermission(sessionUser, 'banners') && (
           <div className="space-y-6">
             {/* Create Banner Form */}
             <div className="bg-white rounded-3xl border border-[#E8EDF2] p-6 sm:p-8 shadow-sm space-y-6">
@@ -5668,7 +6135,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Payment Settings Management View */}
-        {activeTab === 'settings' && (
+        {activeTab === 'settings' && hasModulePermission(sessionUser, 'settings') && (
           <div className="space-y-6">
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#E8EDF2] shadow-sm max-w-3xl">
               <div className="flex items-center justify-between pb-6 border-b border-[#E8EDF2] mb-6">
@@ -6668,12 +7135,14 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* POS Counter Management View */}
-        {activeTab === 'pos' && (
+        {activeTab === 'pos' && hasModulePermission(sessionUser, 'pos') && (
           licenseState?.features?.posEnabled !== false ? (
             <POSCounter
               products={products}
               categories={categories}
               onRefreshProducts={fetchAllData}
+              cashierName={sessionUser?.name || 'Admin Cashier'}
+              cashierId={sessionUser?.id || 'admin'}
             />
           ) : (
             <div className="bg-slate-900 border border-slate-800 text-white rounded-3xl p-12 text-center max-w-xl mx-auto space-y-4 my-12 shadow-2xl">
@@ -6684,20 +7153,22 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
               <p className="text-sm text-slate-400 leading-relaxed">
                 The POS Billing Counter module is not enabled in your current subscription plan ({licenseState?.planName || 'Current Plan'}).
               </p>
-              <div className="pt-2">
-                <button
-                  onClick={() => setActiveTab('subscription')}
-                  className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition"
-                >
-                  Upgrade Plan in Subscription Tab ↗
-                </button>
-              </div>
+              {hasModulePermission(sessionUser, 'subscription') && (
+                <div className="pt-2">
+                  <button
+                    onClick={() => selectModuleTab('subscription')}
+                    className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition"
+                  >
+                    Upgrade Plan in Subscription Tab ↗
+                  </button>
+                </div>
+              )}
             </div>
           )
         )}
 
         {/* Subscription & Licensing Management View */}
-        {activeTab === 'subscription' && (
+        {activeTab === 'subscription' && hasModulePermission(sessionUser, 'subscription') && (
           <SubscriptionTab
             initialLicense={licenseState}
             onRefreshLicense={fetchAllData}
@@ -6705,7 +7176,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Custom Floral Orders & Inquiries View */}
-        {activeTab === 'customOrders' && (
+        {activeTab === 'customOrders' && hasModulePermission(sessionUser, 'customOrders') && (
           <div className="space-y-6">
             {/* Top Toolbar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-[#E8EDF2] shadow-sm">
@@ -7005,40 +7476,46 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                             Quick Actions
                           </span>
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            {/* Dynamic Bill Action: Changes to "Print Bill" once created */}
-                            {inquiry.invoiceNumber || inquiry.invoiceId ? (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <button
-                                  onClick={() => handlePrintCustomBill(inquiry)}
-                                  disabled={loadingPrintDocId === inquiry._id}
-                                  className="px-2.5 py-1 rounded-lg bg-[#0B3B24] hover:bg-[#134633] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
-                                  title={`Print Bill (${inquiry.invoiceNumber || 'Tax Invoice'})`}
-                                >
-                                  {loadingPrintDocId === inquiry._id ? (
-                                    <RefreshCw className="w-3.5 h-3.5 text-amber-300 animate-spin" />
-                                  ) : (
-                                    <Printer className="w-3.5 h-3.5 text-amber-300" />
-                                  )}
-                                  <span>Print Bill {inquiry.invoiceNumber ? `(${inquiry.invoiceNumber})` : ''}</span>
-                                </button>
+                            {/* Dynamic Bill Action: Gated on Billing permission */}
+                            {hasModulePermission(sessionUser, 'billing') ? (
+                              inquiry.invoiceNumber || inquiry.invoiceId ? (
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    onClick={() => handlePrintCustomBill(inquiry)}
+                                    disabled={loadingPrintDocId === inquiry._id}
+                                    className="px-2.5 py-1 rounded-lg bg-[#0B3B24] hover:bg-[#134633] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                                    title={`Print Bill (${inquiry.invoiceNumber || 'Tax Invoice'})`}
+                                  >
+                                    {loadingPrintDocId === inquiry._id ? (
+                                      <RefreshCw className="w-3.5 h-3.5 text-amber-300 animate-spin" />
+                                    ) : (
+                                      <Printer className="w-3.5 h-3.5 text-amber-300" />
+                                    )}
+                                    <span>Print Bill {inquiry.invoiceNumber ? `(${inquiry.invoiceNumber})` : ''}</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleOpenCustomBill(inquiry)}
+                                    className="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-[10.5px] border border-stone-200 transition-colors cursor-pointer"
+                                    title="Create another or revise custom bill"
+                                  >
+                                    Re-bill
+                                  </button>
+                                </div>
+                              ) : (
                                 <button
                                   onClick={() => handleOpenCustomBill(inquiry)}
-                                  className="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-[10.5px] border border-stone-200 transition-colors cursor-pointer"
-                                  title="Create another or revise custom bill"
+                                  className="px-2.5 py-1 rounded-lg bg-[#0B3B24] hover:bg-[#134633] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                                  title="Create Custom Bill in Billing System"
                                 >
-                                  Re-bill
+                                  <FileText className="w-3.5 h-3.5 text-amber-300" />
+                                  <span>Create Custom Bill</span>
                                 </button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => handleOpenCustomBill(inquiry)}
-                                className="px-2.5 py-1 rounded-lg bg-[#0B3B24] hover:bg-[#134633] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                                title="Create Custom Bill in Billing System"
-                              >
-                                <FileText className="w-3.5 h-3.5 text-amber-300" />
-                                <span>Create Custom Bill</span>
-                              </button>
-                            )}
+                              )
+                            ) : inquiry.invoiceNumber ? (
+                              <span className="px-2.5 py-1 rounded-lg bg-stone-100 text-stone-600 font-semibold text-[11px] border border-stone-200">
+                                Invoiced: {inquiry.invoiceNumber}
+                              </span>
+                            ) : null}
 
                             {inquiry.status === 'NEW' && (
                               <button
@@ -7095,7 +7572,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Tab Content: Subscribers */}
-        {activeTab === 'subscribers' && (
+        {activeTab === 'subscribers' && hasModulePermission(sessionUser, 'subscribers') && (
           <div className="space-y-6 animate-fadeIn">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -7245,17 +7722,17 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Tab Content: Store Policies & Legal Disclosures */}
-        {activeTab === 'policies' && <PolicyManagerTab />}
+        {activeTab === 'policies' && hasModulePermission(sessionUser, 'policies') && <PolicyManagerTab />}
 
         {/* Tab Content: Customer Accounts & User Management */}
-        {activeTab === 'customers' && <CustomersTab />}
+        {activeTab === 'customers' && hasModulePermission(sessionUser, 'customers') && <CustomersTab />}
 
         {/* Tab Content: Reports & Financial Exports */}
-        {activeTab === 'reports' && <ReportsTab />}
-        {activeTab === 'mail' && <MailManagerTab />}
+        {activeTab === 'reports' && hasModulePermission(sessionUser, 'reports') && <ReportsTab />}
+        {activeTab === 'mail' && hasModulePermission(sessionUser, 'mail') && <MailManagerTab />}
 
         {/* Tab Content: CMS & Storefront Dynamic Content (Reviews, Locations & Hubs) */}
-        {activeTab === 'cms' && (
+        {activeTab === 'cms' && hasModulePermission(sessionUser, 'cms') && (
           <CMSManagerTab
             paymentSettings={paymentSettings}
             setPaymentSettings={setPaymentSettings}
@@ -7265,7 +7742,15 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         )}
 
         {/* Tab Content: Blog Posts, Care Guides & SEO Content Management */}
-        {activeTab === 'blogs' && <BlogManagerTab />}
+        {activeTab === 'blogs' && hasModulePermission(sessionUser, 'blogs') && <BlogManagerTab />}
+
+        {/* Tab Content: Staff Management & Role-Based Access Control (Admin Only) */}
+        {activeTab === 'staff' && hasModulePermission(sessionUser, 'staff') && (
+          <StaffManagementTab
+            currentUser={sessionUser}
+            showToast={showDashboardToast}
+          />
+        )}
       {/* Modal: Add / Edit Delivery Mode */}
       {isDeliveryModeModalOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
@@ -8623,10 +9108,10 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                 <Lock className="w-7 h-7" />
               </div>
               <h3 className="text-xl font-black text-[#163B5C]">
-                Admin Security Lock
+                Security Lock Verification
               </h3>
               <p className="text-xs text-[#64748B]">
-                Enter your <span className="font-bold text-[#163B5C]">Admin Password</span> to unlock access to the {targetTabAfterUnlock === 'pos' ? 'POS Counter' : 'Billing & Accounting'} section.
+                Enter your <span className="font-bold text-[#163B5C]">Account Password</span> to unlock access to the {targetTabAfterUnlock === 'pos' ? 'POS Counter' : 'Billing & Accounting'} section.
               </p>
             </div>
 
@@ -8639,7 +9124,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#163B5C] uppercase tracking-wider block">
-                  Admin Password
+                  Your Account Password
                 </label>
                 <input
                   type="password"
@@ -8647,7 +9132,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   autoFocus
                   value={secPasswordInput}
                   onChange={(e) => setSecPasswordInput(e.target.value)}
-                  placeholder="Enter Admin Password"
+                  placeholder="Enter Your Account Password"
                   className="w-full px-4 py-3 rounded-xl border border-[#E8EDF2] focus:border-[#ED3500] focus:ring-2 focus:ring-[#ED3500]/20 outline-none text-sm font-mono"
                 />
               </div>
@@ -9670,14 +10155,14 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
                       <span>{isExportingExcel ? 'Exporting...' : 'Export Core Catalog (.xlsx)'}</span>
                     </button>
-                    <a
-                      href="/api/products/template"
-                      download="IndianFlowers_Products_Bulk_Import_Template.xlsx"
+                    <button
+                      type="button"
+                      onClick={handleDownloadProductTemplate}
                       className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Blank Template</span>
-                    </a>
+                    </button>
                   </div>
                 </div>
 
@@ -10180,6 +10665,66 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
           document={selectedDocForPrint}
           onClose={() => setSelectedDocForPrint(null)}
         />
+      )}
+
+      {/* Access Denied Modal */}
+      <AccessDeniedModal
+        isOpen={accessDeniedModal.open}
+        moduleKey={accessDeniedModal.moduleKey}
+        message={accessDeniedModal.message}
+        onClose={() => setAccessDeniedModal({ open: false })}
+        onReturnToPermitted={
+          firstPermittedTab
+            ? () => {
+                setAccessDeniedModal({ open: false });
+                if (firstPermittedTab === 'billing') {
+                  if (isPosUnlocked) {
+                    router.push('/admin/billing');
+                  } else {
+                    setTargetTabAfterUnlock('billing');
+                    setIsSecModalOpen(true);
+                  }
+                } else if (firstPermittedTab === 'pos') {
+                  if (isPosUnlocked) {
+                    setActiveTab('pos');
+                  } else {
+                    setTargetTabAfterUnlock('pos');
+                    setIsSecModalOpen(true);
+                  }
+                } else {
+                  setActiveTab(firstPermittedTab as any);
+                }
+              }
+            : undefined
+        }
+      />
+
+      {/* Self-Service Change Password Modal */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        user={sessionUser}
+        onClose={() => setIsChangePasswordOpen(false)}
+      />
+
+      {/* Shared Dashboard Toast Notification */}
+      {dashboardToast && (
+        <div
+          className={`fixed bottom-5 right-5 z-[250] px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 animate-fadeIn ${
+            dashboardToast.type === 'error'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-[#0B3B24] text-white border-[#134633]'
+          }`}
+        >
+          <span>{dashboardToast.msg}</span>
+          <button
+            type="button"
+            onClick={() => setDashboardToast(null)}
+            className="opacity-70 hover:opacity-100"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Footer */}

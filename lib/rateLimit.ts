@@ -9,7 +9,7 @@ const rateLimitMap = new Map<string, RateLimitRecord>();
 
 // Clean up stale entries periodically (every 5 minutes)
 if (typeof setInterval !== 'undefined') {
-  setInterval(() => {
+  const cleanupTimer = setInterval(() => {
     const now = Date.now();
     for (const [key, record] of rateLimitMap.entries()) {
       if (now > record.resetTime) {
@@ -17,20 +17,23 @@ if (typeof setInterval !== 'undefined') {
       }
     }
   }, 5 * 60 * 1000);
+  if (typeof cleanupTimer.unref === 'function') {
+    cleanupTimer.unref();
+  }
 }
 
 export function getClientIp(req: Request | NextRequest): string {
-  const forwardedFor = req.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    return forwardedFor.split(',')[0].trim();
+  const cfConnectingIp = req.headers.get('cf-connecting-ip');
+  if (cfConnectingIp) {
+    return cfConnectingIp.trim();
   }
   const realIp = req.headers.get('x-real-ip');
   if (realIp) {
     return realIp.trim();
   }
-  const cfConnectingIp = req.headers.get('cf-connecting-ip');
-  if (cfConnectingIp) {
-    return cfConnectingIp.trim();
+  const forwardedFor = req.headers.get('x-forwarded-for');
+  if (forwardedFor) {
+    return forwardedFor.split(',')[0].trim();
   }
   return '127.0.0.1';
 }
@@ -66,7 +69,7 @@ export function checkRateLimit(
     return {
       allowed: false,
       remaining: 0,
-      retryAfterSeconds: Math.ceil((record.resetTime - now) / 1000),
+      retryAfterSeconds: Math.max(1, Math.ceil((record.resetTime - now) / 1000)),
     };
   }
 
@@ -74,8 +77,32 @@ export function checkRateLimit(
   return {
     allowed: true,
     remaining: maxRequests - record.count,
-    retryAfterSeconds: Math.ceil((record.resetTime - now) / 1000),
+    retryAfterSeconds: Math.max(1, Math.ceil((record.resetTime - now) / 1000)),
   };
+}
+
+/**
+ * Applies both an isolated `(bucket:ip:subject)` limit and a broad per-IP NAT ceiling
+ * so one user brute-force attempt cannot starve coworkers behind the same store Wi-Fi NAT.
+ */
+export function checkCompositeRateLimit(
+  bucket: string,
+  ip: string,
+  subject: string,
+  maxSubjectAttempts: number = 5,
+  maxIpAttempts: number = 30,
+  windowMs: number = 60 * 1000
+): { allowed: boolean; remaining: number; retryAfterSeconds: number } {
+  const normalizedSubject = (subject || 'anon').trim().toLowerCase() || 'anon';
+  const subjectCheck = checkRateLimit(`${bucket}:${ip}:${normalizedSubject}`, maxSubjectAttempts, windowMs);
+  if (!subjectCheck.allowed) {
+    return subjectCheck;
+  }
+  const ipCheck = checkRateLimit(`${bucket}:ip:${ip}`, maxIpAttempts, windowMs);
+  if (!ipCheck.allowed) {
+    return ipCheck;
+  }
+  return subjectCheck;
 }
 
 export function rateLimitResponse(retryAfterSeconds: number) {

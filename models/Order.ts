@@ -66,6 +66,8 @@ export interface IOrder extends Document {
   changeReturned?: number;
   cashierName?: string;
   cashierId?: string;
+  refundedBy?: string;
+  updatedBy?: string;
   status: 'Pending' | 'Processing' | 'Delivered' | 'Completed' | 'Cancelled' | 'Refunded' | 'Returned';
   refundAmount?: number;
   refundReason?: string;
@@ -175,6 +177,8 @@ const OrderSchema: Schema = new Schema(
     changeReturned: { type: Number },
     cashierName: { type: String, default: '' },
     cashierId: { type: String, default: '' },
+    refundedBy: { type: String, default: '' },
+    updatedBy: { type: String, default: '' },
     status: {
       type: String,
       enum: ['Pending', 'Processing', 'Delivered', 'Completed', 'Cancelled', 'Refunded', 'Returned'],

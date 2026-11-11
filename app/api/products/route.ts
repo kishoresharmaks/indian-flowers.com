@@ -9,12 +9,12 @@ import {
 import { resolveCategorySlug } from '@/lib/categoryResolver';
 import { fetchCursorPaginatedProducts, SortOption } from '@/lib/cursorPagination';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
@@ -29,9 +29,13 @@ export async function GET(request: Request) {
     const excludeSeo = searchParams.get('includeSeo') !== 'true';
     const forHome = searchParams.get('forHome') === 'true';
     const isPaginated = searchParams.has('cursor') || searchParams.has('limit') || searchParams.has('paginate') || searchParams.has('sortBy');
-    const includeInactive =
-      searchParams.get('includeInactive') === 'true' &&
-      (process.env.NODE_ENV !== 'production' || isAuthenticatedAdmin(request as any));
+    const wantInactive = searchParams.get('includeInactive') === 'true';
+    let includeInactive = false;
+    if (wantInactive) {
+      const auth = await requireAdminPermission(request, { module: 'products' });
+      if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+      includeInactive = true;
+    }
 
     // 1. Single product slug lookup
     if (slug) {
@@ -186,8 +190,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const body = await request.json();
 

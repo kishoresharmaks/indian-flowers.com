@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, DollarSign, CheckCircle2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface PaymentInModalProps {
   linkedDoc?: any;
@@ -36,7 +37,7 @@ export default function PaymentInModal({
       setIsSubmitting(true);
       setError('');
 
-      const res = await fetch('/api/billing/payments', {
+      const res = await adminFetch('/api/billing/payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

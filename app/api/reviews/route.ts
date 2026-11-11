@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Review from '@/models/Review';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { DEFAULT_CUSTOMER_REVIEWS } from '@/lib/defaultReviews';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,11 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const fetchAll = searchParams.get('all') === 'true';
-    const filter = fetchAll && isAuthenticatedAdmin(request) ? {} : { featured: { $ne: false } };
+    if (fetchAll) {
+      const auth = await requireAdminPermission(request, { module: 'cms' });
+      if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+    }
+    const filter = fetchAll ? {} : { featured: { $ne: false } };
     const projection = fetchAll
       ? {}
       : { _id: 1, customerName: 1, location: 1, comment: 1, rating: 1, productName: 1, featured: 1, order: 1, createdAt: 1 };
@@ -74,8 +78,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'cms' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const body = await request.json();
     const { customerName, location, comment, rating, avatar, productName, featured, order } = body;

@@ -5,14 +5,51 @@ import Order from '@/models/Order';
 import SaleDocument from '@/models/SaleDocument';
 import PurchaseDocument from '@/models/PurchaseDocument';
 import PaymentTransaction from '@/models/PaymentTransaction';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, {
+    anyOf: ['billing', 'pos'],
+    requirePosUnlock: true,
+  });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const hasBilling = hasModulePermission(auth.actor, 'billing');
+
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
     const type = searchParams.get('type');
+    const q = searchParams.get('q')?.trim() || '';
+
+    // POS-only staff: read-only customer directory lookup (no VENDOR, no Order sync, no ledger balances)
+    if (!hasBilling) {
+      if (type === 'VENDOR') {
+        const billingCheck = await requireAdminPermission(req, { module: 'billing' });
+        if (!billingCheck?.ok) return billingCheck?.response ?? unauthenticatedResponse();
+      }
+
+      const posConditions: any[] = [
+        { name: { $ne: 'Walk-in Guest' } },
+        { phone: { $ne: '0000000000' } },
+        { partyType: { $in: ['CUSTOMER', 'BOTH'] } },
+      ];
+      if (q) {
+        const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(escaped, 'i');
+        posConditions.push({
+          $or: [{ name: regex }, { phone: regex }, { email: regex }],
+        });
+      }
+
+      const customerLookup = await Party.find({ $and: posConditions })
+        .select('_id name phone email address partyType')
+        .sort({ name: 1 })
+        .limit(200)
+        .lean();
+
+      return NextResponse.json({ success: true, data: customerLookup });
+    }
 
     // Auto-sync real customers from Order & SaleDocument into Party collection (excluding Walk-in Guest & 0000000000)
     try {
@@ -158,7 +195,8 @@ export async function GET(req: NextRequest) {
 
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const body = await req.json();
@@ -188,7 +226,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const body = await req.json();

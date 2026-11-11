@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { DEFAULT_BLOGS, calculateReadTime, generateSlug } from '@/lib/defaultBlogs';
 
 export const dynamic = 'force-dynamic';
@@ -22,8 +22,11 @@ export async function GET(request: NextRequest) {
     // Build query filter
     const query: any = {};
 
-    // Only authenticated admins can fetch unpublished/draft articles with ?all=true
-    if (!fetchAll || !isAuthenticatedAdmin(request)) {
+    // Only authorized admins/staff with blogs permission can fetch drafts via ?all=true
+    if (fetchAll) {
+      const auth = await requireAdminPermission(request, { module: 'blogs' });
+      if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+    } else {
       query.isPublished = true;
     }
 
@@ -83,8 +86,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'blogs' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
 
     const body = await request.json();

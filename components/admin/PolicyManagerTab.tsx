@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import PolicyContentRenderer from '@/components/policies/PolicyContentRenderer';
 import { isHtmlContent, markdownToHtml, htmlToPlainText } from '@/lib/richTextFormatters';
+import { adminFetch } from '@/lib/adminFetch';
 
 export interface IPolicyItem {
   _id?: string;
@@ -92,7 +93,7 @@ export default function PolicyManagerTab() {
   const fetchPolicies = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/policies?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await adminFetch(`/api/policies?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         const normalizedList: IPolicyItem[] = data.data.map(normalizePolicy);
@@ -192,7 +193,7 @@ export default function PolicyManagerTab() {
       setIsSaving(true);
       setStatusMessage({ type: '', text: '' });
 
-      const res = await fetch(`/api/policies/${selectedSlug}`, {
+      const res = await adminFetch(`/api/policies/${selectedSlug}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -241,7 +242,7 @@ export default function PolicyManagerTab() {
       setIsResetting(true);
       setStatusMessage({ type: '', text: '' });
 
-      const res = await fetch(`/api/policies/${slugToReset}`, {
+      const res = await adminFetch(`/api/policies/${slugToReset}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resetToDefault: true }),

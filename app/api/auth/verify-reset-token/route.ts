@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
+import AdminUser from '@/models/AdminUser';
 import PasswordResetToken from '@/models/PasswordResetToken';
+import { isRootOwnerEmail } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +20,32 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (accountType === 'admin' && isRootOwnerEmail(email)) {
+      return NextResponse.json(
+        {
+          success: false,
+          valid: false,
+          message: 'Password reset is unavailable for environment owner accounts.',
+        },
+        { status: 403 }
+      );
+    }
+
     await connectToDatabase();
+
+    if (accountType === 'admin') {
+      const admin: any = await AdminUser.findOne({ email }).select('isActive').lean();
+      if (!admin || admin.isActive === false) {
+        return NextResponse.json(
+          {
+            success: false,
+            valid: false,
+            message: 'Password reset is unavailable for this account.',
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     const record = await PasswordResetToken.findOne({
       token,
@@ -41,7 +68,7 @@ export async function GET(request: NextRequest) {
       valid: true,
       message: 'Token is valid.',
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('API /api/auth/verify-reset-token error:', error);
     return NextResponse.json(
       { success: false, valid: false, message: 'Server verification error' },

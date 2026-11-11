@@ -5,6 +5,7 @@ import { X, RefreshCw, ShoppingBag, Receipt, Printer, Phone, Mail, MapPin, Exter
 import PrintableDocumentModal from '../shared/PrintableDocumentModal';
 import POSReceipt from '@/app/admin/dashboard/components/pos/POSReceipt';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface CustomerLedgerModalProps {
   party: any;
@@ -20,7 +21,7 @@ export default function CustomerLedgerModal({ party, onClose }: CustomerLedgerMo
   const fetchCustomerHistory = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/billing/parties/history?phone=${encodeURIComponent(party.phone)}&partyId=${party._id || ''}`);
+      const res = await adminFetch(`/api/billing/parties/history?phone=${encodeURIComponent(party.phone)}&partyId=${party._id || ''}`);
       const data = await res.json();
       if (data.success) {
         setTransactions(data.data);

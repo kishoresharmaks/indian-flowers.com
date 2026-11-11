@@ -3,15 +3,23 @@ import connectToDatabase from '@/lib/db';
 import Order from '@/models/Order';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 import { reversePointsOnRefund, creditOrderPoints } from '@/lib/loyalty/loyaltyEngine';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { releaseInventory } from '@/lib/inventory';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'orders' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();
@@ -58,6 +66,8 @@ export async function PATCH(
         refundDate: new Date(),
         paymentStatus: newPaymentStatus,
         status: newOrderStatus,
+        refundedBy: actorLabel,
+        updatedBy: actorLabel,
       };
 
       // Restock inventory if requested and not already restocked
@@ -84,8 +94,41 @@ export async function PATCH(
         console.error('Failed to reverse loyalty points on refund:', loyaltyErr);
       }
 
-      const updatedOrder = await Order.findByIdAndUpdate(id, updateFields, {
-        new: true,
+      const revisionNumber =
+        (Array.isArray(existingOrder.revisions) ? existingOrder.revisions.length : 0) + 1;
+      const newTotalAfterRefund = Math.max(0, orderTotal - requestedRefund);
+
+      const updatedOrder = await Order.findByIdAndUpdate(
+        id,
+        {
+          $set: updateFields,
+          $push: {
+            revisions: {
+              revisionNumber,
+              revisedAt: new Date(),
+              revisedBy: actorLabel,
+              reason: body.refundReason || 'Order refund processed',
+              previousTotal: orderTotal,
+              newTotal: newTotalAfterRefund,
+              snapshot: {
+                status: existingOrder.status,
+                paymentStatus: existingOrder.paymentStatus,
+                refundAmount: existingOrder.refundAmount ?? 0,
+              },
+              changeSummary: `Refunded $${requestedRefund.toFixed(2)} (${existingOrder.paymentStatus} -> ${newPaymentStatus})`,
+            },
+          },
+        },
+        { new: true }
+      );
+
+      await recordAdminAudit({
+        req: request,
+        actor: auth.actor,
+        action: 'order.refunded',
+        module: 'orders',
+        targetId: existingOrder.orderId || id,
+        summary: `Processed ${isFullRefund ? 'full' : 'partial'} refund of $${requestedRefund.toFixed(2)} on order ${existingOrder.orderId || id}`,
       });
 
       await captureServerEvent(
@@ -155,7 +198,9 @@ export async function PATCH(
       );
     }
 
-    const updateFields: any = {};
+    const updateFields: any = {
+      updatedBy: actorLabel,
+    };
     if (body.status) {
       if (
         ![
@@ -225,8 +270,49 @@ export async function PATCH(
       }
     }
 
-    const updatedOrder = await Order.findByIdAndUpdate(id, updateFields, {
-      new: true,
+    const revisionNumber =
+      (Array.isArray(existingOrder.revisions) ? existingOrder.revisions.length : 0) + 1;
+    const orderTotal = Number(existingOrder.totalAmount) || 0;
+    const changeParts: string[] = [];
+    if (updateFields.status && updateFields.status !== existingOrder.status) {
+      changeParts.push(`status: ${existingOrder.status} -> ${updateFields.status}`);
+    }
+    if (updateFields.paymentStatus && updateFields.paymentStatus !== existingOrder.paymentStatus) {
+      changeParts.push(`paymentStatus: ${existingOrder.paymentStatus} -> ${updateFields.paymentStatus}`);
+    }
+
+    const updatedOrder = await Order.findByIdAndUpdate(
+      id,
+      changeParts.length > 0
+        ? {
+            $set: updateFields,
+            $push: {
+              revisions: {
+                revisionNumber,
+                revisedAt: new Date(),
+                revisedBy: actorLabel,
+                reason: 'Order status updated',
+                previousTotal: orderTotal,
+                newTotal: orderTotal,
+                snapshot: {
+                  status: existingOrder.status,
+                  paymentStatus: existingOrder.paymentStatus,
+                },
+                changeSummary: changeParts.join('; '),
+              },
+            },
+          }
+        : { $set: updateFields },
+      { new: true }
+    );
+
+    await recordAdminAudit({
+      req: request,
+      actor: auth.actor,
+      action: 'order.updated',
+      module: 'orders',
+      targetId: existingOrder.orderId || id,
+      summary: `Updated order ${existingOrder.orderId || id} (${changeParts.join('; ') || 'metadata synced'})`,
     });
 
     await captureServerEvent(

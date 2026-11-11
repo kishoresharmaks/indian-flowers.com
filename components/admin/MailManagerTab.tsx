@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { adminFetch } from '@/lib/adminFetch';
 import {
   Mail,
   Inbox,
@@ -159,7 +160,7 @@ export default function MailManagerTab() {
   const fetchInbox = async () => {
     try {
       setInboxLoading(true);
-      const res = await fetch('/api/admin/mail/inbox');
+      const res = await adminFetch('/api/admin/mail/inbox');
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setInboxItems(data.data);
@@ -175,7 +176,7 @@ export default function MailManagerTab() {
   const fetchLogs = async () => {
     try {
       setLogsLoading(true);
-      const res = await fetch('/api/admin/mail/logs');
+      const res = await adminFetch('/api/admin/mail/logs');
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setLogs(data.data);
@@ -192,7 +193,7 @@ export default function MailManagerTab() {
   const fetchConfig = async () => {
     try {
       setConfigLoading(true);
-      const res = await fetch('/api/admin/mail/config');
+      const res = await adminFetch('/api/admin/mail/config');
       const data = await res.json();
       if (data.success && data.data) {
         setConfig((prev) => ({ ...prev, ...data.data }));
@@ -212,7 +213,7 @@ export default function MailManagerTab() {
     e.preventDefault();
     try {
       setIsSavingConfig(true);
-      const res = await fetch('/api/admin/mail/config', {
+      const res = await adminFetch('/api/admin/mail/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
@@ -238,7 +239,7 @@ export default function MailManagerTab() {
     try {
       setIsSendingTest(true);
       setTestResult(null);
-      const res = await fetch('/api/admin/mail/test', {
+      const res = await adminFetch('/api/admin/mail/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetEmail: testEmailTarget }),
@@ -263,7 +264,7 @@ export default function MailManagerTab() {
   // Update Status of Inbox Item
   const handleUpdateStatus = async (item: InboxItem, newStatus: InboxItem['status']) => {
     try {
-      const res = await fetch('/api/admin/mail/inbox', {
+      const res = await adminFetch('/api/admin/mail/inbox', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: item.id, source: item.source, status: newStatus }),
@@ -296,7 +297,7 @@ export default function MailManagerTab() {
     if (!selectedInboxItem || !replyMessage.trim()) return;
     try {
       setIsSendingReply(true);
-      const res = await fetch('/api/admin/mail/reply', {
+      const res = await adminFetch('/api/admin/mail/reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

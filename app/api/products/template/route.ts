@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
     await connectToDatabase();
     const categories = await Category.find({}).sort({ order: 1, name: 1 }).lean();

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Printer, RefreshCw, Filter, FileText, ArrowRight, DollarSign, Trash2, Edit, History } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 import SaleInvoiceForm from './SaleInvoiceForm';
 import PaymentInModal from './PaymentInModal';
 import PrintableDocumentModal from '../shared/PrintableDocumentModal';
@@ -29,11 +30,11 @@ export default function SalesTabContainer({ products }: SalesTabContainerProps) 
     try {
       setLoading(true);
       if (subTab === 'PAYMENT_IN') {
-        const res = await fetch('/api/billing/payments?paymentType=PAYMENT_IN');
+        const res = await adminFetch('/api/billing/payments?paymentType=PAYMENT_IN');
         const data = await res.json();
         if (data.success) setPayments(data.data);
       } else {
-        const res = await fetch(`/api/billing/sales?docType=${subTab}`);
+        const res = await adminFetch(`/api/billing/sales?docType=${subTab}`);
         const data = await res.json();
         if (data.success) setDocuments(data.data);
       }
@@ -52,7 +53,7 @@ export default function SalesTabContainer({ products }: SalesTabContainerProps) 
     if (!confirm('Convert this document to an official Sale Invoice now? (Stock will be deducted)')) return;
 
     try {
-      const res = await fetch('/api/billing/sales', {
+      const res = await adminFetch('/api/billing/sales', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'convert_to_invoice', docId }),
@@ -73,7 +74,7 @@ export default function SalesTabContainer({ products }: SalesTabContainerProps) 
     if (!confirm(`Are you sure you want to delete ${docType?.replace('_', ' ')} #${docNumber}?`)) return;
 
     try {
-      const res = await fetch(`/api/billing/sales?id=${docId}`, {
+      const res = await adminFetch(`/api/billing/sales?id=${docId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X, Receipt, CheckCircle2 } from 'lucide-react';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface ExpenseFormModalProps {
   categories: any[];
@@ -36,7 +37,7 @@ export default function ExpenseFormModal({
       setIsSubmitting(true);
       setError('');
 
-      const res = await fetch('/api/billing/expenses', {
+      const res = await adminFetch('/api/billing/expenses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import ContactMessage from '@/models/ContactMessage';
 import { sendContactFormConfirmationEmail, sendEmailViaMsg91, escapeHtml } from '@/lib/msg91';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'mail' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const messages = await ContactMessage.find({}).sort({ createdAt: -1 });
     return NextResponse.json({ success: true, count: messages.length, data: messages });

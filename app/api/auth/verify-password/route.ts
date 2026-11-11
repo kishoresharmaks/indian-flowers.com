@@ -2,15 +2,31 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import connectToDatabase from '@/lib/db';
 import AdminUser from '@/models/AdminUser';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
-import { getClientIp, checkRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import {
+  getRootEnvAdminPassword,
+  requireAdminPermission,
+  setPosUnlockCookie,
+  signPosUnlockToken,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { getClientIp, checkCompositeRateLimit, rateLimitResponse } from '@/lib/rateLimit';
+import { ADMIN_AUTH_ERROR_CODES } from '@/lib/adminConstants';
 
 export async function POST(request: NextRequest) {
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
+    const auth = await requireAdminPermission(request, { anyOf: ['pos', 'billing'] });
+    if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
+    const { actor } = auth;
     const ip = getClientIp(request);
-    const { allowed, retryAfterSeconds } = checkRateLimit(`verify-pass:${ip}`, 5, 60 * 1000);
+    const { allowed, retryAfterSeconds } = checkCompositeRateLimit(
+      'verify-pass',
+      ip,
+      actor.id,
+      5,
+      30,
+      60 * 1000
+    );
     if (!allowed) {
       return rateLimitResponse(retryAfterSeconds);
     }
@@ -25,30 +41,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const envPass = process.env.ADMIN_PASSWORD || process.env.ADMIN_PASS;
+    let matched = false;
 
-    // 1. Verify against configured environment variable
-    if (envPass && password === envPass) {
-      return NextResponse.json({ success: true, message: 'Password verified' });
-    }
-
-    // 2. Verify against database admin accounts
-    try {
-      await connectToDatabase();
-      const adminUsers = await AdminUser.find().select('+passwordHash');
-      for (const admin of adminUsers) {
-        if (admin.passwordHash && (await bcrypt.compare(password, admin.passwordHash))) {
-          return NextResponse.json({ success: true, message: 'Password verified' });
+    if (actor.isRootAdmin) {
+      const envPass = getRootEnvAdminPassword();
+      if (envPass && password === envPass) {
+        matched = true;
+      } else if (actor.id !== 'admin-env') {
+        await connectToDatabase();
+        const rootDoc: any = await AdminUser.findById(actor.id).select('+passwordHash').lean();
+        if (rootDoc?.passwordHash) {
+          matched = await bcrypt.compare(password, rootDoc.passwordHash);
         }
       }
-    } catch (dbError) {
-      console.error('[Verify Password] Database lookup error:', dbError);
+    } else {
+      await connectToDatabase();
+      const dbUser: any = await AdminUser.findById(actor.id).select('+passwordHash isActive').lean();
+      if (dbUser && dbUser.isActive !== false && dbUser.passwordHash) {
+        matched = await bcrypt.compare(password, dbUser.passwordHash);
+      }
     }
 
-    return NextResponse.json(
-      { success: false, message: 'Invalid Admin Password. Access Denied.' },
-      { status: 401 }
-    );
+    if (!matched) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: ADMIN_AUTH_ERROR_CODES.INVALID_SECONDARY_PASSWORD,
+          message: 'Invalid password. Access denied.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const unlockToken = signPosUnlockToken({ id: actor.id, tokenVersion: actor.tokenVersion });
+    const response = NextResponse.json({
+      success: true,
+      message: 'Password verified',
+      posUnlocked: true,
+    });
+    setPosUnlockCookie(response, unlockToken, request);
+    return response;
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Server error' },
@@ -56,4 +88,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-

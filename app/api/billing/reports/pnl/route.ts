@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { calculatePnL } from '@/lib/pnlEngine';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'reports' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     const { searchParams } = new URL(req.url);
     const startDate = searchParams.get('startDate') || undefined;

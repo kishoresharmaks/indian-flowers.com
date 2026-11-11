@@ -2,13 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Customer from '@/models/Customer';
 import Order from '@/models/Order';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { manualAdjustCustomerPoints } from '@/lib/loyalty/loyaltyEngine';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'customers' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();
@@ -130,7 +136,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'customers' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
 
   try {
     await connectToDatabase();
@@ -141,9 +149,9 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Customer ID is required.' }, { status: 400 });
     }
 
-    // Support manual loyalty points adjustment
+    // Support manual loyalty points adjustment (actor stamped exclusively from verified session)
     if (body.action === 'adjust_points') {
-      const { pointsAdjustment, reason, adminUsername } = body;
+      const { pointsAdjustment, reason } = body;
       const numAdjustment = Number(pointsAdjustment);
       if (isNaN(numAdjustment) || numAdjustment === 0) {
         return NextResponse.json({ success: false, message: 'Valid non-zero points adjustment is required.' }, { status: 400 });
@@ -152,11 +160,19 @@ export async function PATCH(req: NextRequest) {
         customerId,
         numAdjustment,
         reason || 'Admin manual balance adjustment',
-        adminUsername || 'Admin'
+        actorLabel
       );
       if (!result.success) {
         return NextResponse.json({ success: false, message: result.message }, { status: 400 });
       }
+      await recordAdminAudit({
+        req,
+        actor: auth.actor,
+        action: 'customer.points_adjusted',
+        module: 'customers',
+        targetId: customerId,
+        summary: `Adjusted loyalty points by ${numAdjustment} (balance: ${result.newBalance})`,
+      });
       return NextResponse.json({
         success: true,
         message: result.message,
@@ -180,6 +196,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Customer not found.' }, { status: 404 });
     }
 
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'customer.updated',
+      module: 'customers',
+      targetId: customerId,
+      summary: `Updated customer account ${updated.email || customerId}`,
+    });
+
     return NextResponse.json({
       success: true,
       message: 'Customer updated successfully.',
@@ -192,7 +217,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'customers' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
 
   try {
     await connectToDatabase();
@@ -207,6 +233,15 @@ export async function DELETE(req: NextRequest) {
     if (!deleted) {
       return NextResponse.json({ success: false, message: 'Customer not found.' }, { status: 404 });
     }
+
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'customer.deleted',
+      module: 'customers',
+      targetId: customerId,
+      summary: `Deleted customer account ${deleted.email || customerId}`,
+    });
 
     return NextResponse.json({ success: true, message: 'Customer account deleted.' });
   } catch (error: any) {

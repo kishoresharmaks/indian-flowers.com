@@ -3,7 +3,11 @@
 import React, { useState } from 'react';
 import PnLReportView from './PnLReportView';
 
-export default function ReportsTabContainer() {
+export default function ReportsTabContainer({
+  canViewReportsCenter = true,
+}: {
+  canViewReportsCenter?: boolean;
+}) {
   const [activeReport, setActiveReport] = useState<'PNL' | 'SALES' | 'PURCHASE' | 'GST'>('PNL');
 
   return (
@@ -26,12 +30,14 @@ export default function ReportsTabContainer() {
           </button>
         ))}
 
-        <a
-          href="/admin/dashboard?tab=reports"
-          className="ml-auto px-4 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 transition-colors shadow-2xs"
-        >
-          <span>All Reports &amp; Excel Exports Center ↗</span>
-        </a>
+        {canViewReportsCenter && (
+          <a
+            href="/admin/dashboard?tab=reports"
+            className="ml-auto px-4 py-2 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 transition-colors shadow-2xs"
+          >
+            <span>All Reports &amp; Excel Exports Center ↗</span>
+          </a>
+        )}
       </div>
 
       {/* Report View */}

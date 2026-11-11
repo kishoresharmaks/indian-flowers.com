@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 import { US_STATES } from '@/lib/tax/jurisdiction';
 import {
   Users,
@@ -132,7 +133,7 @@ export default function CustomersTab() {
       if (showRefreshSpinner) setRefreshing(true);
       else setLoading(true);
 
-      const res = await fetch(`/api/admin/customers?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await adminFetch(`/api/admin/customers?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setCustomers(data.data);
@@ -166,7 +167,7 @@ export default function CustomersTab() {
 
     try {
       setUpdatingStatusId(customer._id);
-      const res = await fetch('/api/admin/customers', {
+      const res = await adminFetch('/api/admin/customers', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -206,7 +207,7 @@ export default function CustomersTab() {
     setAdjustPointsSuccess('');
     try {
       setAdjustingPoints(true);
-      const res = await fetch('/api/admin/customers', {
+      const res = await adminFetch('/api/admin/customers', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -214,7 +215,6 @@ export default function CustomersTab() {
           action: 'adjust_points',
           pointsAdjustment: delta,
           reason: adjustPointsReason.trim() || 'Admin manual balance adjustment',
-          adminUsername: 'Admin',
         }),
       });
       const data = await res.json();

@@ -11,7 +11,12 @@ import {
   sanitizeStorefrontCopy,
 } from '@/lib/productWriteGuards';
 import { captureServerEvent } from '@/lib/telemetry';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  getOptionalAdminActor,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
 
 export const dynamic = 'force-dynamic';
 
@@ -104,11 +109,25 @@ export async function GET(
       }).lean();
     }
 
-    if (!product || (product.isActive === false && !isAuthenticatedAdmin(request))) {
+    if (!product) {
       return NextResponse.json(
         { success: false, message: 'Product not found' },
         { status: 404 }
       );
+    }
+
+    if (product.isActive === false) {
+      const actor = await getOptionalAdminActor(request);
+      if (!actor) {
+        return NextResponse.json(
+          { success: false, message: 'Product not found' },
+          { status: 404 }
+        );
+      }
+      if (!hasModulePermission(actor, 'products')) {
+        const perm = await requireAdminPermission(request, { module: 'products' });
+        if (!perm?.ok) return perm?.response ?? unauthenticatedResponse();
+      }
     }
     return NextResponse.json({ success: true, data: product });
   } catch (error: any) {
@@ -123,8 +142,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const { id } = params;
 
@@ -173,11 +194,13 @@ export async function DELETE(
 }
 
 export async function PUT(
-  request: Request,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request as any)) return unauthenticatedResponse();
     await connectToDatabase();
     const { id } = params;
     const body = await request.json();

@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import fs from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,8 +15,8 @@ function parseBase64(dataString: string) {
     return null;
   }
   let ext = matches[1].toLowerCase();
+  if (ext === 'svg+xml' || ext === 'svg') return null;
   if (ext === 'jpeg') ext = 'jpg';
-  if (ext === 'svg+xml') ext = 'svg';
   return {
     ext,
     buffer: Buffer.from(matches[2], 'base64'),
@@ -40,9 +40,8 @@ async function saveAsWebP(rawBuffer: Buffer, targetDir: string, id: string): Pro
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) {
-    return unauthenticatedResponse();
-  }
+  const auth = await requireAdminPermission(req, { adminOnly: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const db = mongoose.connection.db;

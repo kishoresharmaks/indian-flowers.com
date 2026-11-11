@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import LotusLoader from '@/components/LotusLoader';
+import { validatePasswordStrength } from '@/lib/adminConstants';
 import {
   Lock,
   Eye,
@@ -74,8 +75,9 @@ function ResetPasswordContent() {
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (!newPassword || newPassword.length < 6) {
-      setErrorMessage('New password must be at least 6 characters long.');
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.valid) {
+      setErrorMessage(passwordCheck.message || 'New password must be at least 8 characters long.');
       return;
     }
 
@@ -182,10 +184,11 @@ function ResetPasswordContent() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
+                    minLength={8}
                     autoFocus
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm text-gray-900 focus:outline-none focus:border-[#0B3B24] focus:ring-2 focus:ring-[#0B3B24]/10 transition-all font-medium"
                   />
                   <button

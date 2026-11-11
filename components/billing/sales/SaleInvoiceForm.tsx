@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, CheckCircle2, UserPlus, FileText, X } from 'lucide-react';
 import PartyModal from '../shared/PartyModal';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface SaleInvoiceFormProps {
   docType: 'SALE_INVOICE' | 'QUOTATION' | 'PROFORMA' | 'SALE_ORDER' | 'SALE_RETURN';
@@ -66,7 +67,7 @@ export default function SaleInvoiceForm({
 
   // Fetch Customers
   useEffect(() => {
-    fetch('/api/billing/parties?type=CUSTOMER')
+    adminFetch('/api/billing/parties?type=CUSTOMER')
       .then((res) => res.json())
       .then((data) => {
         if (data.success) setParties(data.data);
@@ -154,7 +155,7 @@ export default function SaleInvoiceForm({
 
       let res: Response;
       if (isEditing && initialData?._id) {
-        res = await fetch('/api/billing/sales', {
+        res = await adminFetch('/api/billing/sales', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -171,11 +172,10 @@ export default function SaleInvoiceForm({
             paymentMethod,
             notes,
             revisionReason: revisionReason.trim() || undefined,
-            revisedBy: 'Admin',
           }),
         });
       } else {
-        res = await fetch('/api/billing/sales', {
+        res = await adminFetch('/api/billing/sales', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

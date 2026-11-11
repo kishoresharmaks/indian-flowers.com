@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { ReviewItem, DEFAULT_CUSTOMER_REVIEWS } from '@/lib/defaultReviews';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES, IPickupHub, DEFAULT_PICKUP_HUBS } from '@/lib/delivery';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface CMSManagerTabProps {
   paymentSettings: any;
@@ -80,7 +81,7 @@ export default function CMSManagerTab({
     try {
       setLoadingReviews(true);
       setReviewsError('');
-      const res = await fetch('/api/reviews?all=true', { cache: 'no-store' });
+      const res = await adminFetch('/api/reviews?all=true', { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setReviews(data.data);
@@ -141,7 +142,7 @@ export default function CMSManagerTab({
       const url = isEdit ? `/api/reviews/${editingReview!._id}` : '/api/reviews';
       const method = isEdit ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(reviewForm),
@@ -152,7 +153,7 @@ export default function CMSManagerTab({
         setIsReviewModalOpen(false);
         setEditingReview(null);
         await fetchReviews();
-      } else {
+      } else if (res.status !== 401 && res.status !== 403) {
         alert(data.message || 'Failed to save review');
       }
     } catch (err: any) {
@@ -168,7 +169,7 @@ export default function CMSManagerTab({
 
     try {
       setReviews((prev) => prev.filter((r) => r._id !== id));
-      const res = await fetch(`/api/reviews/${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/reviews/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!data.success) {
         await fetchReviews();
@@ -188,7 +189,7 @@ export default function CMSManagerTab({
     );
 
     try {
-      const res = await fetch(`/api/reviews/${rev._id}`, {
+      const res = await adminFetch(`/api/reviews/${rev._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ featured: nextVal }),
@@ -256,23 +257,23 @@ export default function CMSManagerTab({
 
   const handleSaveHubsToSettings = async () => {
     if (onSavePaymentSettings) {
-      const ok = await onSavePaymentSettings({ ...paymentSettings, pickupHubs: hubsList });
+      const ok = await onSavePaymentSettings({ pickupHubs: hubsList });
       if (ok) {
         setSaveSuccessMsg('Footer locations and pickup hubs saved successfully!');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
       }
     } else {
       try {
-        const res = await fetch('/api/settings', {
+        const res = await adminFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...paymentSettings, pickupHubs: hubsList }),
+          body: JSON.stringify({ pickupHubs: hubsList }),
         });
         const data = await res.json();
         if (data.success) {
           setSaveSuccessMsg('Footer locations and pickup hubs saved successfully!');
           setTimeout(() => setSaveSuccessMsg(''), 4000);
-        } else {
+        } else if (res.status !== 401 && res.status !== 403) {
           alert(data.message || 'Failed to save settings');
         }
       } catch (err: any) {
@@ -288,7 +289,7 @@ export default function CMSManagerTab({
     );
     setPaymentSettings({ ...paymentSettings, deliveryModes: updatedModes });
     if (onSavePaymentSettings) {
-      await onSavePaymentSettings({ ...paymentSettings, deliveryModes: updatedModes });
+      await onSavePaymentSettings({ deliveryModes: updatedModes });
     }
   };
 
@@ -311,7 +312,7 @@ export default function CMSManagerTab({
     setPaymentSettings({ ...paymentSettings, deliveryModes: updatedModes });
     setNewCityInput('');
     if (onSavePaymentSettings) {
-      await onSavePaymentSettings({ ...paymentSettings, deliveryModes: updatedModes });
+      await onSavePaymentSettings({ deliveryModes: updatedModes });
     }
   };
 

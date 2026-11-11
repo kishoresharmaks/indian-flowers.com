@@ -9,7 +9,8 @@ function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawFrom = searchParams.get('from') || searchParams.get('returnUrl') || searchParams.get('redirect') || '';
-  const isUnauthorized = searchParams.get('unauthorized') === 'true' || Boolean(rawFrom);
+  const isDisabled = searchParams.get('disabled') === 'true';
+  const isUnauthorized = !isDisabled && (searchParams.get('unauthorized') === 'true' || Boolean(rawFrom));
 
   // Validate target redirect to prevent open redirect vulnerabilities
   const targetUrl =
@@ -69,10 +70,17 @@ function AdminLoginForm() {
         <div>
           <h2 className="text-xl font-bold text-[#0B3B24] tracking-tight">Admin Portal</h2>
           <p className="text-xs text-[#6B7280] mt-1">
-            Sign in with admin credentials to manage products, orders &amp; store settings
+            Sign in with your administrator or staff credentials to access permitted modules
           </p>
         </div>
       </div>
+
+      {isDisabled && !error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
+          <span>Your account has been suspended or disabled. Contact your store administrator.</span>
+        </div>
+      )}
 
       {isUnauthorized && !error && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
@@ -107,9 +115,17 @@ function AdminLoginForm() {
         </div>
 
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-[#0B3B24] uppercase tracking-wider">
-            Password
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-bold text-[#0B3B24] uppercase tracking-wider">
+              Password
+            </label>
+            <Link
+              href="/forgot-password?type=admin"
+              className="text-[11px] font-semibold text-[#2F6B4F] hover:text-[#0B3B24] hover:underline"
+            >
+              Forgot Password?
+            </Link>
+          </div>
           <div className="relative">
             <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280]" />
             <input

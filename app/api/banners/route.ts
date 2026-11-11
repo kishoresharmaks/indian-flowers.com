@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Banner from '@/models/Banner';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,8 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
+    const auth = await requireAdminPermission(request, { module: 'banners' });
+    if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
     await connectToDatabase();
     const body = await request.json();
     const { title, eyebrow, description, ctaText, image, mobileImage, link, badgeText, order } = body;

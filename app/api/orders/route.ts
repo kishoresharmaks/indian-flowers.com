@@ -10,7 +10,7 @@ import { calculateSalesTax } from '@/lib/tax';
 import { toCents, fromCents } from '@/lib/tax/taxProvider';
 import { validateTaxAddress, normalizeStateCode, formatUSZip } from '@/lib/tax/jurisdiction';
 import { getCustomerFromToken } from '@/lib/customerAuth';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { releaseInventory, reserveInventory, type InventoryReservation } from '@/lib/inventory';
 import { randomUUID } from 'crypto';
 import {
@@ -22,8 +22,10 @@ import {
 } from '@/lib/loyalty/loyaltyEngine';
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'orders' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (!isAuthenticatedAdmin(request)) return unauthenticatedResponse();
     await connectToDatabase();
     const orders = await Order.find({}).sort({ createdAt: -1 });
     return NextResponse.json({ success: true, count: orders.length, data: orders });

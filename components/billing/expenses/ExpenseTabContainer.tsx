@@ -5,6 +5,7 @@ import { Plus, RefreshCw, Filter, Receipt, Trash2, Layers } from 'lucide-react';
 import ExpenseFormModal from './ExpenseFormModal';
 import ExpenseCategoryManager from './ExpenseCategoryManager';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 export default function ExpenseTabContainer() {
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -18,7 +19,7 @@ export default function ExpenseTabContainer() {
   const fetchExpenses = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/billing/expenses?category=${encodeURIComponent(selectedCategory)}`);
+      const res = await adminFetch(`/api/billing/expenses?category=${encodeURIComponent(selectedCategory)}`);
       const data = await res.json();
       if (data.success) setExpenses(data.data);
     } catch (err) {
@@ -30,7 +31,7 @@ export default function ExpenseTabContainer() {
 
   const fetchCategories = async () => {
     try {
-      const res = await fetch('/api/billing/expense-categories');
+      const res = await adminFetch('/api/billing/expense-categories');
       const data = await res.json();
       if (data.success) setCategories(data.data);
     } catch (err) {
@@ -49,7 +50,7 @@ export default function ExpenseTabContainer() {
   const handleDeleteExpense = async (id: string) => {
     if (!confirm('Are you sure you want to delete this expense entry?')) return;
     try {
-      const res = await fetch(`/api/billing/expenses?id=${id}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/billing/expenses?id=${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) fetchExpenses();
     } catch (err) {

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Printer, RefreshCw, FileText, DollarSign } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 import PurchaseBillForm from './PurchaseBillForm';
 import PaymentOutModal from './PaymentOutModal';
 import PrintableDocumentModal from '../shared/PrintableDocumentModal';
@@ -25,11 +26,11 @@ export default function PurchaseTabContainer({ products }: PurchaseTabContainerP
     try {
       setLoading(true);
       if (subTab === 'PAYMENT_OUT') {
-        const res = await fetch('/api/billing/payments?paymentType=PAYMENT_OUT');
+        const res = await adminFetch('/api/billing/payments?paymentType=PAYMENT_OUT');
         const data = await res.json();
         if (data.success) setPayments(data.data);
       } else {
-        const res = await fetch(`/api/billing/purchase?docType=${subTab}`);
+        const res = await adminFetch(`/api/billing/purchase?docType=${subTab}`);
         const data = await res.json();
         if (data.success) setDocuments(data.data);
       }
@@ -48,7 +49,7 @@ export default function PurchaseTabContainer({ products }: PurchaseTabContainerP
     if (!confirm('Convert this PO to an official Purchase Bill now? (Inward stock will be added to inventory)')) return;
 
     try {
-      const res = await fetch('/api/billing/purchase', {
+      const res = await adminFetch('/api/billing/purchase', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'convert_to_bill', docId }),

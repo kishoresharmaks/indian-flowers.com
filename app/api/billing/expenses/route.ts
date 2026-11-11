@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Expense from '@/models/Expense';
 import { generateDocPrefix, generateNextDocNumber } from '@/lib/billingUtils';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { recordAdminAudit } from '@/lib/adminAudit';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -25,7 +31,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
+
   try {
     await connectToDatabase();
     const body = await req.json();
@@ -51,6 +60,16 @@ export async function POST(req: NextRequest) {
       referenceNo: body.referenceNo || '',
       notes: body.notes || '',
       date: body.date ? new Date(body.date) : new Date(),
+      createdBy: actorLabel,
+    });
+
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'expense.created',
+      module: 'billing',
+      targetId: expenseNumber,
+      summary: `Recorded expense ${expenseNumber}: ${title} ($${Number(amount).toFixed(2)})`,
     });
 
     return NextResponse.json({ success: true, data: expense }, { status: 201 });
@@ -60,7 +79,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -70,7 +90,17 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Expense ID required.' }, { status: 400 });
     }
 
-    await Expense.findByIdAndDelete(id);
+    const deleted = await Expense.findByIdAndDelete(id);
+    if (deleted) {
+      await recordAdminAudit({
+        req,
+        actor: auth.actor,
+        action: 'expense.deleted',
+        module: 'billing',
+        targetId: deleted.expenseNumber || id,
+        summary: `Deleted expense ${deleted.expenseNumber || id}`,
+      });
+    }
     return NextResponse.json({ success: true, message: 'Expense deleted successfully.' });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

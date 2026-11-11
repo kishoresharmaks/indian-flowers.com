@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
 import { sanitizeProductDescription } from '@/lib/bulkImportHelpers';
 
 export const dynamic = 'force-dynamic';
@@ -408,10 +408,10 @@ function buildSummaryWorksheet(
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAdminPermission(request, { module: 'products' });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+
   try {
-    if (process.env.NODE_ENV === 'production' && !isAuthenticatedAdmin(request)) {
-      return unauthenticatedResponse();
-    }
 
     await connectToDatabase();
 

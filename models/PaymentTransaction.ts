@@ -11,6 +11,7 @@ export interface IPaymentTransaction extends Document {
   docId?: string; // Linked SaleDocument or PurchaseDocument ID
   docNumber?: string;
   notes?: string;
+  createdBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +37,7 @@ const PaymentTransactionSchema: Schema = new Schema(
     docId: { type: String, default: '' },
     docNumber: { type: String, default: '' },
     notes: { type: String, default: '' },
+    createdBy: { type: String, default: '' },
   },
   { timestamps: true }
 );

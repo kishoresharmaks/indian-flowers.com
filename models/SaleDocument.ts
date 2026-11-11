@@ -68,6 +68,8 @@ export interface ISaleDocument extends Document {
   revision?: number;
   revisions?: ISaleDocRevision[];
   isFinalized?: boolean;
+  createdBy?: string;
+  updatedBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -144,6 +146,8 @@ const SaleDocumentSchema: Schema = new Schema(
     revision: { type: Number, default: 0 },
     revisions: [SaleDocRevisionSchema],
     isFinalized: { type: Boolean, default: false },
+    createdBy: { type: String, default: '' },
+    updatedBy: { type: String, default: '' },
   },
   { timestamps: true }
 );

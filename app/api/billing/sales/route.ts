@@ -6,11 +6,18 @@ import Party from '@/models/Party';
 import Order from '@/models/Order';
 import PaymentTransaction from '@/models/PaymentTransaction';
 import { generateDocPrefix, generateNextDocNumber } from '@/lib/billingUtils';
-import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
+import {
+  formatActorLabel,
+  requireAdminPermission,
+  unauthenticatedResponse,
+} from '@/lib/authCheck';
+import { hasModulePermission } from '@/lib/adminModules';
+import { recordAdminAudit } from '@/lib/adminAudit';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -148,7 +155,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
   const deductedItems: { productId: string; variantName?: string; quantity: number }[] = [];
   try {
     await connectToDatabase();
@@ -270,6 +279,7 @@ export async function POST(req: NextRequest) {
         paymentStatus,
         status: 'Active',
         notes: body.notes || '',
+        createdBy: actorLabel,
       });
     } catch (createErr: any) {
       // Rollback deducted items
@@ -312,6 +322,7 @@ export async function POST(req: NextRequest) {
           docId: String(newDoc._id),
           docNumber: docNumber,
           notes: `Initial payment for Sale Invoice #${docNumber}`,
+          createdBy: actorLabel,
         });
       } catch (payErr) {
         console.error('Warning: Failed to create initial PaymentTransaction:', payErr);
@@ -327,6 +338,15 @@ export async function POST(req: NextRequest) {
       payment_status: paymentStatus,
     }, 'admin-billing');
 
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'sale_doc.created',
+      module: 'billing',
+      targetId: docNumber,
+      summary: `Created ${docType} ${docNumber} ($${grandTotal.toFixed(2)})`,
+    });
+
     return NextResponse.json({ success: true, data: newDoc }, { status: 201 });
   } catch (error: any) {
     await captureServerException(req, error, 'admin-billing');
@@ -335,7 +355,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
+  const actorLabel = formatActorLabel(auth.actor);
   try {
     await connectToDatabase();
     const body = await req.json();
@@ -431,6 +453,7 @@ export async function PUT(req: NextRequest) {
         paymentStatus: convertedPaymentStatus,
         status: advancePaid >= sourceDoc.grandTotal ? 'Completed' : 'Active',
         notes: `Converted from ${sourceDoc.docType} #${sourceDoc.docNumber}`,
+        createdBy: actorLabel,
       });
 
       // Update party balance now that estimate is converted to an active invoice
@@ -454,6 +477,7 @@ export async function PUT(req: NextRequest) {
             docId: String(invoiceDoc._id),
             docNumber: invoiceNumber,
             notes: `Advance payment carried from ${sourceDoc.docType} #${sourceDoc.docNumber}`,
+            createdBy: actorLabel,
           });
         } catch (payErr) {
           console.error('Warning: Failed to record advance PaymentTransaction on conversion:', payErr);
@@ -465,7 +489,17 @@ export async function PUT(req: NextRequest) {
       sourceDoc.convertedToDocId = String(invoiceDoc._id);
       sourceDoc.balanceAmount = 0;
       sourceDoc.paymentStatus = 'Paid';
+      sourceDoc.updatedBy = actorLabel;
       await sourceDoc.save();
+
+      await recordAdminAudit({
+        req,
+        actor: auth.actor,
+        action: 'sale_doc.converted',
+        module: 'billing',
+        targetId: invoiceNumber,
+        summary: `Converted ${sourceDoc.docType} #${sourceDoc.docNumber} to invoice ${invoiceNumber}`,
+      });
 
       return NextResponse.json({ success: true, data: invoiceDoc });
     }
@@ -482,7 +516,6 @@ export async function PUT(req: NextRequest) {
         paymentMethod,
         notes,
         revisionReason,
-        revisedBy = 'Admin',
       } = body;
 
       if (!customerName || !items || !Array.isArray(items) || items.length === 0) {
@@ -627,7 +660,7 @@ export async function PUT(req: NextRequest) {
           saleDoc.revisions.push({
             revisionNumber: nextRevNumber,
             revisedAt: new Date(),
-            revisedBy: revisedBy || 'Admin',
+            revisedBy: actorLabel,
             reason: snapshotReason,
             previousTotal: saleDoc.grandTotal,
             newTotal: newGrandTotal,
@@ -671,6 +704,7 @@ export async function PUT(req: NextRequest) {
         if (newPaymentStatus === 'Paid') {
           saleDoc.status = 'Completed';
         }
+        saleDoc.updatedBy = actorLabel;
 
         await saleDoc.save();
 
@@ -682,12 +716,34 @@ export async function PUT(req: NextRequest) {
           new_total: newGrandTotal,
         }, 'admin-billing');
 
+        await recordAdminAudit({
+          req,
+          actor: auth.actor,
+          action: 'sale_doc.revised',
+          module: 'billing',
+          targetId: saleDoc.docNumber,
+          summary: `Revised ${saleDoc.docType} #${saleDoc.docNumber} (Rev #${saleDoc.revision}, $${newGrandTotal.toFixed(2)})`,
+        });
+
         return NextResponse.json({ success: true, data: saleDoc });
       }
 
       // 2. Check if target is an Order (online/POS order)
       const order = await Order.findById(docId);
       if (order) {
+        if (order.orderType === 'POS') {
+          if (
+            !hasModulePermission(auth.actor, 'pos') &&
+            !hasModulePermission(auth.actor, 'orders')
+          ) {
+            const orderPerm = await requireAdminPermission(req, { anyOf: ['pos', 'orders'] });
+            if (!orderPerm?.ok) return orderPerm?.response ?? unauthenticatedResponse();
+          }
+        } else if (!hasModulePermission(auth.actor, 'orders')) {
+          const orderPerm = await requireAdminPermission(req, { module: 'orders' });
+          if (!orderPerm?.ok) return orderPerm?.response ?? unauthenticatedResponse();
+        }
+
         const newSubtotal = items.reduce((s: number, i: any) => s + (Number(i.lineSubtotal) || Number(i.price) * Number(i.quantity)), 0);
         const newGrandTotal = items.reduce((s: number, i: any) => s + (Number(i.lineTotal) || Number(i.price) * Number(i.quantity)), 0);
         const currentRevNum = (order.revision || order.revisions?.length || 0);
@@ -700,7 +756,7 @@ export async function PUT(req: NextRequest) {
         order.revisions.push({
           revisionNumber: nextRevNumber,
           revisedAt: new Date(),
-          revisedBy: revisedBy || 'Admin',
+          revisedBy: actorLabel,
           reason: revisionReason || `Order updated (Rev #${nextRevNumber})`,
           previousTotal: order.totalAmount,
           newTotal: newGrandTotal,
@@ -722,6 +778,7 @@ export async function PUT(req: NextRequest) {
         order.customerPhone = customerPhone;
         if (customerEmail) order.customerEmail = customerEmail;
         if (billingAddress) order.shippingAddress = billingAddress;
+        order.updatedBy = actorLabel;
         order.items = items.map((it: any) => ({
           productId: it.productId,
           name: it.name,
@@ -735,6 +792,15 @@ export async function PUT(req: NextRequest) {
         order.subtotal = newSubtotal;
         order.totalAmount = newGrandTotal;
         await order.save();
+
+        await recordAdminAudit({
+          req,
+          actor: auth.actor,
+          action: 'order.revised_via_billing',
+          module: 'orders',
+          targetId: order.invoiceNumber || order.orderId,
+          summary: `Revised order ${order.orderId} via billing (Rev #${nextRevNumber}, $${newGrandTotal.toFixed(2)})`,
+        });
 
         return NextResponse.json({ success: true, data: order });
       }
@@ -750,7 +816,8 @@ export async function PUT(req: NextRequest) {
 
 
 export async function DELETE(req: NextRequest) {
-  if (!isAuthenticatedAdmin(req)) return unauthenticatedResponse();
+  const auth = await requireAdminPermission(req, { module: 'billing', requirePosUnlock: true });
+  if (!auth?.ok) return auth?.response ?? unauthenticatedResponse();
   try {
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
@@ -777,6 +844,15 @@ export async function DELETE(req: NextRequest) {
     }
 
     await SaleDocument.findByIdAndDelete(docId);
+
+    await recordAdminAudit({
+      req,
+      actor: auth.actor,
+      action: 'sale_doc.deleted',
+      module: 'billing',
+      targetId: doc.docNumber || docId,
+      summary: `Deleted quotation ${doc.docNumber || docId}`,
+    });
 
     return NextResponse.json({ success: true, message: 'Quotation deleted successfully.' });
   } catch (error: any) {

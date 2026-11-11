@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X, UserPlus, Phone, Mail, MapPin, FileText, CheckCircle2 } from 'lucide-react';
+import { adminFetch } from '@/lib/adminFetch';
 
 interface PartyModalProps {
   initialData?: any;
@@ -59,7 +60,7 @@ export default function PartyModal({
         payload.partyId = initialData._id;
       }
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

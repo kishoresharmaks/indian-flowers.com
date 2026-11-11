@@ -41,6 +41,7 @@ import {
   generateSlug,
 } from '@/lib/defaultBlogs';
 import { isHtmlContent, markdownToHtml, htmlToPlainText } from '@/lib/richTextFormatters';
+import { adminFetch } from '@/lib/adminFetch';
 import PolicyContentRenderer from '@/components/policies/PolicyContentRenderer';
 
 interface BlogEditorModalProps {
@@ -241,7 +242,7 @@ export default function BlogEditorModal({
       uploadData.append('file', file);
       uploadData.append('folder', 'blogs');
 
-      const res = await fetch('/api/upload', {
+      const res = await adminFetch('/api/upload', {
         method: 'POST',
         body: uploadData,
       });
@@ -350,7 +351,7 @@ export default function BlogEditorModal({
         },
       };
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

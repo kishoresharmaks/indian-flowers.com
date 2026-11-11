@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import PrintablePnLModal from './PrintablePnLModal';
 import { formatCurrency } from '@/lib/currency';
+import { adminFetch } from '@/lib/adminFetch';
 
 export default function PnLReportView() {
   const [report, setReport] = useState<any>(null);
@@ -32,7 +33,7 @@ export default function PnLReportView() {
       if (endDate) params.append('endDate', endDate);
       if (params.toString()) url += `?${params.toString()}`;
 
-      const res = await fetch(url);
+      const res = await adminFetch(url);
       const data = await res.json();
       if (data.success) setReport(data.data);
     } catch (err) {
