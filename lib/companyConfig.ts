@@ -69,9 +69,9 @@ export const getCompanyConfig = (overrideSettings?: Partial<CompanyConfig>): Com
         'Tampa, FL',
         'Sacramento, CA',
         'Reminderville, OH',
+        'Ohio Hub, OH',
         'Livermore, CA',
-        'Greenwood Village, CO',
-        'Denver, CO'
+        'Inver Grove Heights, MN-55077'
     ],
     ein: overrideSettings?.ein || process.env.NEXT_PUBLIC_COMPANY_EIN || '94-3829104',
     stateTaxPermitId: overrideSettings?.stateTaxPermitId || process.env.NEXT_PUBLIC_STATE_TAX_PERMIT_ID || 'SR-KHE-102-984712',
@@ -85,7 +85,7 @@ export const getCompanyConfig = (overrideSettings?: Partial<CompanyConfig>): Com
         facebook: overrideSettings?.socialLinks?.facebook || 'https://www.facebook.com/indianflowersusa',
         instagram: overrideSettings?.socialLinks?.instagram || 'https://www.instagram.com/indian_flowers_usa/',
         youtube: overrideSettings?.socialLinks?.youtube || 'https://www.youtube.com/@Indianflowers-2020',
-        pinterest: overrideSettings?.socialLinks?.pinterest || 'https://in.pinterest.com/indianflowers01/',
+        pinterest: overrideSettings?.socialLinks?.pinterest || 'https://www.pinterest.com/indianflowers01/',
     },
     // Legacy fields default to empty if not configured; zero fabrication
     gstin: overrideSettings?.gstin || process.env.NEXT_PUBLIC_COMPANY_GSTIN || '',

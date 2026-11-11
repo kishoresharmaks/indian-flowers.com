@@ -72,7 +72,7 @@ export const DEFAULT_BLOGS: IBlogPostItem[] = [
     views: 482,
     publishedAt: new Date('2026-10-15T10:00:00Z').toISOString(),
     seo: {
-      metaTitle: 'Fresh Indian Wedding Garlands (Jai Mala & Varmala) Guide | US Delivery',
+      metaTitle: 'Fresh Indian Wedding Garlands Guide',
       metaDescription:
         'Complete guide to choosing, preserving, and coordinating fresh Indian wedding garlands (Jai Mala) across the USA with overnight cold-chain delivery.',
       keywords: [
@@ -127,7 +127,7 @@ export const DEFAULT_BLOGS: IBlogPostItem[] = [
     views: 620,
     publishedAt: new Date('2026-10-18T14:30:00Z').toISOString(),
     seo: {
-      metaTitle: 'How to Store & Keep Madurai Mallipoo Fresh | Jasmine Care Guide',
+      metaTitle: 'Keep Madurai Mallipoo Jasmine Fresh',
       metaDescription:
         'Learn the florist secret to maintaining fresh, unbloomed Madurai Mallipoo jasmine strands in US homes for maximum fragrance and longevity.',
       keywords: [
@@ -172,7 +172,7 @@ export const DEFAULT_BLOGS: IBlogPostItem[] = [
     views: 310,
     publishedAt: new Date('2026-10-20T09:15:00Z').toISOString(),
     seo: {
-      metaTitle: 'Sacred Bilva, Mango & Betel Leaves Meaning in Puja | Indian Flowers',
+      metaTitle: 'Sacred Bilva, Mango & Betel Leaves Guide',
       metaDescription:
         'Discover the spiritual power and scriptural significance of fresh Vilvam (Bilva), Mango leaves, and Betel leaves in Hindu ceremonies across the USA.',
       keywords: [
@@ -214,7 +214,7 @@ export const DEFAULT_BLOGS: IBlogPostItem[] = [
     views: 395,
     publishedAt: new Date('2026-10-22T16:00:00Z').toISOString(),
     seo: {
-      metaTitle: 'Grihapravesam Floral Decor & Entrance Torans | Housewarming Flowers USA',
+      metaTitle: 'Grihapravesam Entrance Torans & Decor',
       metaDescription:
         'Complete floral decoration checklist for US Grihapravesam ceremonies: doorway thoranam, brass urli decor, puja room garlands, and kitchen milk boiling flowers.',
       keywords: [

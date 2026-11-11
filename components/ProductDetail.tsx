@@ -23,6 +23,7 @@ import {
   Flower2,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { sanitizeCategorySlug } from '@/lib/categoryHelpers';
 import { DEFAULT_FLORAL_PLACEHOLDER } from '@/lib/placeholderImage';
 import { openProductShareModal } from '@/components/ProductShareModal';
 import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
@@ -228,7 +229,7 @@ export default function ProductDetail({
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-stone-500 mx-1.5 shrink-0" />
             <Link
-              href="/#products-section"
+              href="/shop"
               className="hover:text-[#0B3B24] transition-colors shrink-0"
             >
               Fresh Flowers
@@ -237,7 +238,7 @@ export default function ProductDetail({
               <>
                 <ChevronRight className="w-3.5 h-3.5 text-stone-500 mx-1.5 shrink-0" />
                 <Link
-                  href={`/#products-section?category=${encodeURIComponent(product.category)}`}
+                  href={`/product-category/${encodeURIComponent(product.categorySlug || sanitizeCategorySlug(product.category))}`}
                   className="hover:text-[#0B3B24] transition-colors shrink-0"
                 >
                   {product.category}
@@ -374,7 +375,7 @@ export default function ProductDetail({
                 <div className="w-8 h-8 rounded-full bg-cyan-50 text-cyan-700 flex items-center justify-center mb-1.5">
                   <PackageCheck className="w-4 h-4" />
                 </div>
-                <h4 className="text-[11px] font-bold text-stone-900">Ice-Gel Packed</h4>
+                <p className="text-[11px] font-bold text-stone-900">Ice-Gel Packed</p>
                 <p className="text-[10px] text-stone-500 mt-0.5 leading-tight">38°F–42°F Insulated</p>
               </div>
 
@@ -382,7 +383,7 @@ export default function ProductDetail({
                 <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mb-1.5">
                   <Truck className="w-4 h-4" />
                 </div>
-                <h4 className="text-[11px] font-bold text-stone-900">FedEx Priority</h4>
+                <p className="text-[11px] font-bold text-stone-900">FedEx Priority</p>
                 <p className="text-[10px] text-stone-500 mt-0.5 leading-tight">Guaranteed On-Time</p>
               </div>
 
@@ -390,7 +391,7 @@ export default function ProductDetail({
                 <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-700 flex items-center justify-center mb-1.5">
                   <Sparkles className="w-4 h-4" />
                 </div>
-                <h4 className="text-[11px] font-bold text-stone-900">Puja Ready</h4>
+                <p className="text-[11px] font-bold text-stone-900">Puja Ready</p>
                 <p className="text-[10px] text-stone-500 mt-0.5 leading-tight">Untainted & Pure</p>
               </div>
 
@@ -398,7 +399,7 @@ export default function ProductDetail({
                 <div className="w-8 h-8 rounded-full bg-rose-50 text-rose-700 flex items-center justify-center mb-1.5">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
-                <h4 className="text-[11px] font-bold text-stone-900">100% Guarantee</h4>
+                <p className="text-[11px] font-bold text-stone-900">100% Guarantee</p>
                 <p className="text-[10px] text-stone-500 mt-0.5 leading-tight">Fresh on Arrival</p>
               </div>
             </div>
@@ -432,9 +433,9 @@ export default function ProductDetail({
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>Custom Order Only • Price on Request</span>
                   </div>
-                  <h3 className="text-2xl sm:text-3xl font-extrabold text-[#0B3B24] tracking-tight">
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#0B3B24] tracking-tight">
                     Custom Quote on Request
-                  </h3>
+                  </p>
                   <p className="text-xs sm:text-sm text-stone-600 font-medium">
                     Bespoke artisanal design. Provide your required dimensions and delivery date for an instant tailored quote.
                   </p>
@@ -489,9 +490,9 @@ export default function ProductDetail({
               <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-bold uppercase tracking-wider text-[11px] text-amber-900">
+                  <p className="font-bold uppercase tracking-wider text-[11px] text-amber-900">
                     10-Day Cooling &amp; Advance Notice Required
-                  </h4>
+                  </p>
                   <span className="text-[11px] text-amber-800">
                     Urgent order? Call{' '}
                     <a href="tel:+19093793678" className="font-bold underline text-[#0B3B24] hover:text-emerald-900">
@@ -767,7 +768,7 @@ export default function ProductDetail({
 
                 {activeTab === 'freshness' && (
                   <div className="space-y-2 bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-100">
-                    <h5 className="font-bold text-emerald-900 text-xs">How to Keep Blooms Fragrant Until Muhurtham:</h5>
+                    <p className="font-bold text-emerald-900 text-xs">How to Keep Blooms Fragrant Until Muhurtham:</p>
                     <ul className="list-disc pl-4 space-y-1 text-xs text-emerald-950">
                       <li>Upon arrival, inspect the box and keep the flowers inside the moisture-seal liner.</li>
                       <li>Store immediately in your refrigerator crisper drawer at 40°F–45°F.</li>
@@ -779,7 +780,7 @@ export default function ProductDetail({
 
                 {activeTab === 'delivery' && (
                   <div className="space-y-2 bg-stone-50 p-3.5 rounded-xl border border-stone-200">
-                    <h5 className="font-bold text-stone-900 text-xs">Nationwide USA Delivery Details:</h5>
+                    <p className="font-bold text-stone-900 text-xs">Nationwide USA Delivery Details:</p>
                     <p className="text-xs text-stone-600">
                       We ship across all 50 US States via FedEx Priority Overnight. Flights depart from cold cargo hubs Mon–Thu to arrive fresh Tue–Fri on-time for your ceremony. Saturday delivery available in select metropolitan zip codes.
                     </p>
@@ -788,7 +789,7 @@ export default function ProductDetail({
 
                 {activeTab === 'pooja' && (
                   <div className="space-y-2 bg-amber-50/60 p-3.5 rounded-xl border border-amber-100">
-                    <h5 className="font-bold text-amber-950 text-xs">Auspicious Occasion Guidance:</h5>
+                    <p className="font-bold text-amber-950 text-xs">Auspicious Occasion Guidance:</p>
                     <p className="text-xs text-amber-900">
                       Untainted, sacred blooms prepared following Vedic ritual purity. Perfect for Gruhapravesam, Satyanarayan Pooja, Ganesh Chaturthi, Varalakshmi Vratham, Hindu Wedding Ceremonies (Jai Mala / Varmala), and Temple deity adornment.
                     </p>
@@ -807,12 +808,12 @@ export default function ProductDetail({
                 <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#C85A78]">
                   Complete Your Ceremony
                 </span>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-[#0B3B24] tracking-tight mt-0.5">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-[#0B3B24] tracking-tight mt-0.5">
                   Frequently Paired With This Item
-                </h3>
+                </h2>
               </div>
               <Link
-                href="/#products-section"
+                href="/shop"
                 className="text-xs font-bold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 group shrink-0"
               >
                 <span>View Full Catalog</span>
@@ -924,9 +925,9 @@ export default function ProductDetail({
               <span className="text-[10px] font-bold uppercase tracking-wider text-rose-300 block">
                 {product.category || 'Fresh Floral Garland'}
               </span>
-              <h3 className="text-sm sm:text-base font-bold text-white truncate drop-shadow-sm font-jakarta">
+              <p className="text-sm sm:text-base font-bold text-white truncate drop-shadow-sm font-jakarta">
                 {product.name}
-              </h3>
+              </p>
             </div>
 
             <button

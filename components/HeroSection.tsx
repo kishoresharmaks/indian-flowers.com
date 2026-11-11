@@ -130,8 +130,16 @@ export default function HeroSection({
             style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
             {activeSlides.map((slide, idx) => {
-              const desktopImageUrl = slide.image || slide.bgImage || '/images/banners/b1.jpg';
+              const desktopImageUrl = slide.image || slide.bgImage || '/images/banners/b1.webp';
               const mobileImageUrl = slide.mobileImage || desktopImageUrl;
+              const hasSeparateMobile = Boolean(slide.mobileImage && slide.mobileImage !== desktopImageUrl);
+              const desktopWidth = 1920;
+              const desktopHeight = desktopImageUrl.includes('b1.') ? 800 : 650;
+              const mobileWidth = hasSeparateMobile ? 750 : desktopWidth;
+              const mobileHeight = hasSeparateMobile ? 850 : desktopHeight;
+              const normalizedAlt =
+                slide.title?.trim() ||
+                `Fresh Indian Wedding Garlands and Pooja Flowers - Slide ${idx + 1}`;
 
               return (
                 <div
@@ -141,12 +149,24 @@ export default function HeroSection({
                 >
                   <picture className="w-full h-full block">
                     {mobileImageUrl && (
-                      <source media="(max-width: 639px)" srcSet={mobileImageUrl} />
+                      <source
+                        media="(max-width: 639px)"
+                        srcSet={mobileImageUrl}
+                        width={mobileWidth}
+                        height={mobileHeight}
+                      />
                     )}
-                    <source media="(min-width: 640px)" srcSet={desktopImageUrl} />
+                    <source
+                      media="(min-width: 640px)"
+                      srcSet={desktopImageUrl}
+                      width={desktopWidth}
+                      height={desktopHeight}
+                    />
                     <img
                       src={desktopImageUrl}
-                      alt={slide.title || `Indian Flowers Banner ${idx + 1}`}
+                      alt={normalizedAlt}
+                      width={desktopWidth}
+                      height={desktopHeight}
                       className="w-full h-full object-cover object-center select-none pointer-events-none"
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding={idx === 0 ? 'sync' : 'async'}
@@ -154,8 +174,8 @@ export default function HeroSection({
                       fetchpriority={idx === 0 ? 'high' : undefined}
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
-                        if (!target.src.includes('b1.jpg') && !target.src.includes('b1.webp')) {
-                          target.src = '/images/banners/b1.jpg';
+                        if (!target.src.includes('b1.webp') && !target.src.includes('b1.jpg')) {
+                          target.src = '/images/banners/b1.webp';
                         }
                       }}
                     />

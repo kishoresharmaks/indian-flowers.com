@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
-import { normalizeCategoryAssignments, validateCategoryCap } from '@/lib/categoryHelpers';
+import {
+  findDisallowedMarketTerm,
+  resolveProductCategoryWrite,
+  sanitizeStorefrontCopy,
+} from '@/lib/productWriteGuards';
 import { resolveCategorySlug } from '@/lib/categoryResolver';
 import { fetchCursorPaginatedProducts, SortOption } from '@/lib/cursorPagination';
 import { captureServerEvent, captureServerException } from '@/lib/telemetry';
@@ -192,6 +196,8 @@ export async function POST(request: NextRequest) {
       slug,
       wpId,
       description,
+      descriptionHtml,
+      shortDescription,
       image,
       images,
       mrp,
@@ -208,10 +214,48 @@ export async function POST(request: NextRequest) {
       isActive,
     } = body;
 
+    const cleanName = sanitizeStorefrontCopy(name);
+    const cleanDescription = sanitizeStorefrontCopy(description, { preserveHtml: true });
+    const cleanDescriptionHtml =
+      typeof descriptionHtml === 'string'
+        ? sanitizeStorefrontCopy(descriptionHtml, { preserveHtml: true })
+        : undefined;
+    const cleanShortDescription =
+      typeof shortDescription === 'string' ? sanitizeStorefrontCopy(shortDescription) : undefined;
+
     // Validation
-    if (!name || !description || !image || mrp === undefined || price === undefined || quantity === undefined || gst === undefined) {
+    if (
+      !cleanName ||
+      !cleanDescription ||
+      !image ||
+      mrp === undefined ||
+      price === undefined ||
+      quantity === undefined ||
+      gst === undefined
+    ) {
       return NextResponse.json(
-        { success: false, message: 'Please provide all required product fields (name, description, image, mrp, price, quantity, gst)' },
+        {
+          success: false,
+          message:
+            'Please provide all required product fields (name, description, image, mrp, price, quantity, gst)',
+        },
+        { status: 400 }
+      );
+    }
+
+    const disallowedTerm = findDisallowedMarketTerm([
+      cleanName,
+      cleanDescription,
+      cleanDescriptionHtml,
+      cleanShortDescription,
+      ...(Array.isArray(variants) ? variants.map((v: any) => v?.name) : []),
+    ]);
+    if (disallowedTerm) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Customer-facing product copy must use USD ($) for US delivery and cannot contain "${disallowedTerm}".`,
+        },
         { status: 400 }
       );
     }
@@ -223,15 +267,20 @@ export async function POST(request: NextRequest) {
 
     const discount = numMrp > numPrice ? Math.round(((numMrp - numPrice) / numMrp) * 100) : 0;
 
-    const formattedVariants = Array.isArray(variants) ? variants.map((v: any) => ({
-      name: v.name,
-      mrp: Number(v.mrp),
-      price: Number(v.price),
-      quantity: Number(v.quantity !== undefined ? v.quantity : 10),
-      discount: Number(v.mrp) > Number(v.price) ? Math.round(((Number(v.mrp) - Number(v.price)) / Number(v.mrp)) * 100) : 0,
-    })) : [];
+    const formattedVariants = Array.isArray(variants)
+      ? variants.map((v: any) => ({
+          name: sanitizeStorefrontCopy(v.name),
+          mrp: Number(v.mrp),
+          price: Number(v.price),
+          quantity: Number(v.quantity !== undefined ? v.quantity : 10),
+          discount:
+            Number(v.mrp) > Number(v.price)
+              ? Math.round(((Number(v.mrp) - Number(v.price)) / Number(v.mrp)) * 100)
+              : 0,
+        }))
+      : [];
 
-    const generatedSlug = (slug || name)
+    const generatedSlug = (slug || cleanName)
       .toString()
       .toLowerCase()
       .trim()
@@ -250,36 +299,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const generatedCatSlug = categorySlug
-      ? categorySlug.toLowerCase().trim()
-      : (category || 'General').toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
-
-    const generatedSubSlug = subcategory
-      ? subcategory.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '')
-      : '';
-
-    if (Array.isArray(categories) && categories.length > 0) {
-      const capCheck = validateCategoryCap(categories.length);
-      if (!capCheck.valid) {
-        return NextResponse.json(
-          { success: false, message: capCheck.error },
-          { status: 400 }
-        );
-      }
+    const taxonomy = await resolveProductCategoryWrite({
+      category,
+      categorySlug,
+      subcategory,
+      secondaryCategories: Array.isArray(categories) ? categories : [],
+      strictCatalogMatch: true,
+    });
+    if (!taxonomy.valid) {
+      return NextResponse.json(
+        { success: false, message: taxonomy.error || 'Invalid product category assignment' },
+        { status: 400 }
+      );
     }
 
-    const normalized = normalizeCategoryAssignments(
-      category || 'General',
-      categories,
-      generatedCatSlug,
-      generatedSubSlug
-    );
-
     const newProduct = await Product.create({
-      name,
+      name: cleanName,
       slug: generatedSlug,
       wpId: wpId ? Number(wpId) : undefined,
-      description,
+      description: cleanDescription,
+      ...(cleanDescriptionHtml !== undefined ? { descriptionHtml: cleanDescriptionHtml } : {}),
+      ...(cleanShortDescription !== undefined ? { shortDescription: cleanShortDescription } : {}),
       image,
       images: Array.isArray(images) ? images : [image],
       mrp: numMrp,
@@ -287,13 +327,13 @@ export async function POST(request: NextRequest) {
       discount,
       quantity: numQuantity,
       gst: numGst,
-      category: normalized.primaryCategory,
-      categorySlug: normalized.primarySlug,
-      parentCategorySlug: normalized.primarySlug,
-      categories: normalized.categories,
+      category: taxonomy.primaryCategory,
+      categorySlug: taxonomy.primarySlug,
+      parentCategorySlug: taxonomy.primarySlug,
+      categories: taxonomy.categories,
       tags: Array.isArray(tags) ? tags : [],
-      subcategory: subcategory || '',
-      subcategorySlug: generatedSubSlug,
+      subcategory: taxonomy.subcategory,
+      subcategorySlug: taxonomy.subcategorySlug,
       variants: formattedVariants,
       attributes: Array.isArray(attributes) ? attributes : [],
       isActive: isActive !== undefined ? Boolean(isActive) : true,
@@ -301,7 +341,7 @@ export async function POST(request: NextRequest) {
 
     await captureServerEvent(request, 'product_created', {
       product_id: String(newProduct._id),
-      category: category || 'General',
+      category: taxonomy.primaryCategory || 'General',
       price: numPrice,
       initial_quantity: numQuantity,
       variant_count: formattedVariants.length,

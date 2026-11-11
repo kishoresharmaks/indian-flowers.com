@@ -16,49 +16,34 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import JsonLd from '@/components/JsonLd';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
-import Settings from '@/models/Settings';
 import { DEFAULT_BLOGS, IBlogPostItem } from '@/lib/defaultBlogs';
 import { getSiteUrl } from '@/lib/siteUrl';
+import { buildMetadata, SITE_BRAND } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 
 export const dynamic = 'force-dynamic';
 
 export function generateMetadata(): Metadata {
   const siteUrl = getSiteUrl();
-  return {
-    title: 'Floral Blog & Care Guides | Indian-Flowers.com — US Nationwide',
+  return buildMetadata({
+    title: 'Floral Blog & Care Guides',
     description:
-      'Cultural insights, flower care tips, wedding garland inspiration, and puja floral guides for the Indian diaspora across the United States.',
-    alternates: {
-      canonical: `${siteUrl}/blog`,
-    },
-    openGraph: {
-      title: 'Floral Blog & Cultural Traditions | Indian-Flowers.com',
-      description:
-        'Discover Indian floral traditions, jasmine care, wedding varmala styling, and temple puja leaf guides.',
-      url: `${siteUrl}/blog`,
-      siteName: 'Indian-Flowers.com',
-      images: [
-        {
-          url: '/images/banners/hero-wedding-tif-rose.jpg',
-          width: 1200,
-          height: 630,
-          alt: 'Indian-Flowers.com Floral Blog',
-        },
-      ],
-      locale: 'en_US',
-      type: 'website',
-    },
-  };
+      'Cultural insights, flower care tips, wedding garland inspiration, and puja floral guides for families across the United States.',
+    canonical: `${siteUrl}/blog`,
+    image: '/images/banners/hero-wedding-tif-rose.jpg',
+  });
 }
 
 async function getBlogData() {
   try {
     await connectToDatabase();
-    const [dbBlogs, storeSettings] = await Promise.all([
+    const [dbBlogs, storeSettings, categoriesData] = await Promise.all([
       Blog.find({ isPublished: true }).sort({ publishedAt: -1, createdAt: -1 }).lean(),
-      Settings.findOne().lean(),
+      getPublicStorefrontSettings(),
+      getStorefrontCategories(),
     ]);
 
     let blogs: any[] = dbBlogs;
@@ -76,21 +61,27 @@ async function getBlogData() {
       blogs: blogs.map((b: any) => ({
         ...b,
         _id: b._id ? b._id.toString() : b.slug,
-        publishedAt: b.publishedAt ? new Date(b.publishedAt).toISOString() : new Date().toISOString(),
+        publishedAt: b.publishedAt
+          ? new Date(b.publishedAt).toISOString()
+          : b.createdAt
+          ? new Date(b.createdAt).toISOString()
+          : new Date().toISOString(),
       })),
-      storeSettings: storeSettings ? JSON.parse(JSON.stringify(storeSettings)) : null,
+      storeSettings,
+      categories: categoriesData.mainCategories,
     };
   } catch (err) {
     console.error('Failed to load blog page data:', err);
     return {
       blogs: DEFAULT_BLOGS,
       storeSettings: null,
+      categories: [],
     };
   }
 }
 
 export default async function BlogPage() {
-  const { blogs, storeSettings } = await getBlogData();
+  const { blogs, storeSettings, categories } = await getBlogData();
   const siteUrl = getSiteUrl();
 
   // Find hero spotlight post
@@ -107,7 +98,7 @@ export default async function BlogPage() {
     url: `${siteUrl}/blog`,
     publisher: {
       '@type': 'Organization',
-      name: 'Indian Flowers',
+      name: SITE_BRAND,
       url: siteUrl,
       logo: {
         '@type': 'ImageObject',
@@ -131,12 +122,15 @@ export default async function BlogPage() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] font-sans text-stone-800">
       {/* Inject Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={jsonLd} />
 
-      <Header />
+      <Header
+        categories={categories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
+      />
 
       <main className="flex-1">
         {/* HERO BANNER */}
@@ -181,11 +175,13 @@ export default async function BlogPage() {
                   <div className="flex items-center gap-3 text-xs font-medium text-stone-500">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                      {new Date(heroPost.publishedAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+                      <time dateTime={new Date(heroPost.publishedAt ?? heroPost.createdAt ?? Date.now()).toISOString()}>
+                        {new Date(heroPost.publishedAt ?? heroPost.createdAt ?? Date.now()).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </time>
                     </span>
                     <span>&bull;</span>
                     <span className="flex items-center gap-1">
@@ -267,11 +263,13 @@ export default async function BlogPage() {
                     <div className="flex items-center gap-3 text-xs font-medium text-stone-500">
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                        {new Date(post.publishedAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        <time dateTime={new Date(post.publishedAt ?? post.createdAt ?? Date.now()).toISOString()}>
+                          {new Date(post.publishedAt ?? post.createdAt ?? Date.now()).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </time>
                       </span>
                       <span>&bull;</span>
                       <span className="flex items-center gap-1">
@@ -342,6 +340,9 @@ export default async function BlogPage() {
       </main>
 
       <Footer
+        categories={categories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
         deliveryModes={storeSettings?.deliveryModes}
         pickupHubs={storeSettings?.pickupHubs}
       />

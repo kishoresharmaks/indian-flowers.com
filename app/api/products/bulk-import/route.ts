@@ -6,6 +6,7 @@ import { normalizeCategoryAssignments } from '@/lib/categoryHelpers';
 import Category from '@/models/Category';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 import { normalizeDescriptionText, areVariantsEqual } from '@/lib/bulkImportHelpers';
+import { findDisallowedMarketTerm, sanitizeStorefrontCopy } from '@/lib/productWriteGuards';
 import fs from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
@@ -116,12 +117,18 @@ export async function POST(request: NextRequest) {
       reason?: string;
     }[] = [];
 
-    // Pre-load all categories into memory for efficient matching
+    // Pre-load all categories into memory for efficient matching (including legacySlugs aliases)
     const allCategories = await Category.find({});
     const categoryMap = new Map<string, any>();
     allCategories.forEach((cat) => {
       categoryMap.set(cat.name.toLowerCase().trim(), cat);
       if (cat.slug) categoryMap.set(cat.slug.toLowerCase().trim(), cat);
+      if (Array.isArray(cat.legacySlugs)) {
+        cat.legacySlugs.forEach((alias: string) => {
+          const cleanAlias = (alias || '').toLowerCase().trim();
+          if (cleanAlias) categoryMap.set(cleanAlias, cat);
+        });
+      }
     });
 
     const DEFAULT_PLACEHOLDER = '/images/products/prod-rose-petal-varmala.jpg';
@@ -215,8 +222,8 @@ export async function POST(request: NextRequest) {
       const row = normalizeRow(originalRow);
       const rowNum = index + 2;
 
-      // 1. Extract Product Title / Name
-      const name = (
+      // 1. Extract & Sanitize Product Title / Name
+      const rawName = (
         originalRow['Product Title'] ||
         originalRow['Product Title *'] ||
         row.producttitle ||
@@ -231,6 +238,7 @@ export async function POST(request: NextRequest) {
       )
         .toString()
         .trim();
+      const name = sanitizeStorefrontCopy(rawName);
 
       if (!name) {
         // Skip blank empty rows
@@ -255,8 +263,8 @@ export async function POST(request: NextRequest) {
 
       const finalSlug = rawSlug ? slugify(rawSlug) : slugify(name);
 
-      // 2. Extract Product Description
-      const description = (
+      // 2. Extract & Sanitize Product Description
+      const rawDescription = (
         originalRow['Product Description'] ||
         originalRow['Product Description *'] ||
         row.productdescription ||
@@ -269,6 +277,7 @@ export async function POST(request: NextRequest) {
       )
         .toString()
         .trim();
+      const description = sanitizeStorefrontCopy(rawDescription, { preserveHtml: true }) || name;
 
       // 3. Extract Category & Subcategory
       let categoryName = (
@@ -580,7 +589,7 @@ export async function POST(request: NextRequest) {
               finalVMrp > finalVPrice ? Math.round(((finalVMrp - finalVPrice) / finalVMrp) * 100) : 0;
 
             parsedVariants.push({
-              name: vName,
+              name: sanitizeStorefrontCopy(vName),
               price: finalVPrice,
               mrp: finalVMrp,
               quantity: vQty,
@@ -590,11 +599,30 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Guard: reject non-USD / domestic Indian payment copy in bulk imports
+      const disallowedTerm = findDisallowedMarketTerm([
+        name,
+        description,
+        ...parsedVariants.map((v) => v.name),
+      ]);
+      if (disallowedTerm) {
+        const reason = `Row ${rowNum} ("${name}"): copy contains non-US market term "${disallowedTerm}"; skipped.`;
+        errors.push(reason);
+        itemSummaries.push({ name, action: 'skipped', category: categoryName, price: 0, variantsCount: 0, hasImage: false, reason });
+        failedRows.push({ name, slug: finalSlug, rowNum, reason, rawRow: originalRow });
+        continue;
+      }
+
       // 7. Categories are catalog-controlled: never create or move them from an Excel upload.
       const matchedCategory = categoryMap.get(categoryName.toLowerCase()) || categoryMap.get(slugify(categoryName));
-      const validSubcategory = !subcategoryName || matchedCategory?.subcategories?.some(
-        (sub: any) => sub.name.toLowerCase() === subcategoryName.toLowerCase()
-      );
+      const matchedSubcategory = subcategoryName
+        ? matchedCategory?.subcategories?.find(
+            (sub: any) =>
+              sub.name?.toLowerCase().trim() === subcategoryName.toLowerCase() ||
+              sub.slug?.toLowerCase().trim() === slugify(subcategoryName)
+          )
+        : undefined;
+      const validSubcategory = !subcategoryName || Boolean(matchedSubcategory);
       if (!matchedCategory || !validSubcategory) {
         const reason = !matchedCategory
           ? `Row ${rowNum} ("${name}"): category "${categoryName}" does not exist; skipped.`
@@ -604,6 +632,11 @@ export async function POST(request: NextRequest) {
         failedRows.push({ name, slug: finalSlug, rowNum, reason, rawRow: originalRow });
         continue;
       }
+
+      const canonicalCategoryName = matchedCategory.name || categoryName;
+      const canonicalCategorySlug = (matchedCategory.slug || slugify(canonicalCategoryName)).toLowerCase().trim();
+      const canonicalSubcategoryName = matchedSubcategory?.name || subcategoryName;
+      const canonicalSubcategorySlug = matchedSubcategory?.slug || (subcategoryName ? slugify(subcategoryName) : '');
 
       let invalidSecondaryReason = '';
       if (rawSecondary.toUpperCase() !== 'NONE') {
@@ -642,8 +675,8 @@ export async function POST(request: NextRequest) {
           if (!existingProduct.slug) {
             existingProduct.slug = finalSlug;
           }
-          const catSlug = matchedCategory?.slug || slugify(categoryName);
-          const subSlug = subcategoryName ? slugify(subcategoryName) : '';
+          const catSlug = canonicalCategorySlug;
+          const subSlug = canonicalSubcategorySlug;
 
           // Only overwrite rich description if incoming plain text actually changed
           if (normalizeDescriptionText(existingProduct.description) !== normalizeDescriptionText(description)) {
@@ -666,7 +699,7 @@ export async function POST(request: NextRequest) {
           }
 
           const normExisting = normalizeCategoryAssignments(
-            categoryName,
+            canonicalCategoryName,
             secondaryInput,
             catSlug,
             subSlug
@@ -676,7 +709,7 @@ export async function POST(request: NextRequest) {
           existingProduct.category = normExisting.primaryCategory;
           existingProduct.categorySlug = normExisting.primarySlug;
           existingProduct.parentCategorySlug = normExisting.primarySlug;
-          existingProduct.subcategory = subcategoryName;
+          existingProduct.subcategory = canonicalSubcategoryName;
           existingProduct.subcategorySlug = subSlug;
           existingProduct.categories = normExisting.categories;
           existingProduct.price = price;
@@ -722,8 +755,8 @@ export async function POST(request: NextRequest) {
         } else {
           // CREATE NEW PRODUCT
           const finalImage = isNewImageProvided ? image : DEFAULT_PLACEHOLDER;
-          const catSlug = matchedCategory?.slug || slugify(categoryName);
-          const subSlug = subcategoryName ? slugify(subcategoryName) : '';
+          const catSlug = canonicalCategorySlug;
+          const subSlug = canonicalSubcategorySlug;
 
           // Guarantee unique slug via allocated batch registry
           let uniqueSlug = finalSlug || `prod-${Date.now()}`;
@@ -744,7 +777,7 @@ export async function POST(request: NextRequest) {
             secondariesUnchangedCount++;
           }
 
-          const normNew = normalizeCategoryAssignments(categoryName, newSecondaryInput, catSlug, subSlug);
+          const normNew = normalizeCategoryAssignments(canonicalCategoryName, newSecondaryInput, catSlug, subSlug);
 
           await Product.create({
             name,
@@ -753,7 +786,7 @@ export async function POST(request: NextRequest) {
             category: normNew.primaryCategory,
             categorySlug: normNew.primarySlug,
             parentCategorySlug: normNew.primarySlug,
-            subcategory: subcategoryName,
+            subcategory: canonicalSubcategoryName,
             subcategorySlug: subSlug,
             categories: normNew.categories,
             price,

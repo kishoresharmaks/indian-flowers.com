@@ -14,13 +14,26 @@ import {
 } from 'lucide-react';
 import { ReviewItem, DEFAULT_CUSTOMER_REVIEWS } from '@/lib/defaultReviews';
 
-export default function CustomerReviewsSection() {
-  const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_CUSTOMER_REVIEWS);
-  const [loading, setLoading] = useState(true);
+interface CustomerReviewsSectionProps {
+  initialReviews?: ReviewItem[];
+}
+
+export default function CustomerReviewsSection({ initialReviews }: CustomerReviewsSectionProps = {}) {
+  const hasInitialReviews = Boolean(initialReviews && initialReviews.length > 0);
+  const [reviews, setReviews] = useState<ReviewItem[]>(
+    hasInitialReviews ? initialReviews! : DEFAULT_CUSTOMER_REVIEWS
+  );
+  const [loading, setLoading] = useState(!hasInitialReviews);
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (initialReviews && initialReviews.length > 0) {
+      setReviews(initialReviews);
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
     async function loadReviews() {
       try {
@@ -39,7 +52,7 @@ export default function CustomerReviewsSection() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialReviews]);
 
   const totalReviews = reviews.length;
   const averageRating = (
@@ -78,7 +91,7 @@ export default function CustomerReviewsSection() {
             </div>
 
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#0B3B24] tracking-tight font-jakarta leading-tight">
-              Loved by 10,000+ Indian Families Across the USA
+              Loved by Indian Families Across the USA
             </h2>
 
             <p className="text-xs sm:text-sm text-[#475569] leading-relaxed max-w-xl font-normal">
@@ -103,7 +116,7 @@ export default function CustomerReviewsSection() {
                   {averageRating} / 5.0 Rating
                 </span>
                 <span className="text-[10px] text-gray-500 font-medium block">
-                  1,200+ Verified Buyers
+                  {totalReviews} Featured {totalReviews === 1 ? 'Review' : 'Reviews'}
                 </span>
               </div>
             </div>
@@ -171,7 +184,7 @@ export default function CustomerReviewsSection() {
 
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#0B3B24] text-[10.5px] font-bold border border-emerald-200/80">
                       <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                      <span>Verified Buyer</span>
+                      <span>Customer Review</span>
                     </span>
                   </div>
 
@@ -188,9 +201,9 @@ export default function CustomerReviewsSection() {
                       {initials || 'IF'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-bold text-xs sm:text-sm text-[#0B3B24] truncate font-jakarta">
+                      <p className="font-bold text-xs sm:text-sm text-[#0B3B24] truncate font-jakarta">
                         {rev.customerName}
-                      </h3>
+                      </p>
                       <p className="text-[11px] text-[#64748B] flex items-center gap-1 mt-0.5 truncate">
                         <MapPin className="w-3 h-3 text-[#C85A78] shrink-0" />
                         <span>{rev.location || 'USA'}</span>
@@ -213,7 +226,7 @@ export default function CustomerReviewsSection() {
 
         {/* Mobile Swipe Notice */}
         <div className="flex sm:hidden items-center justify-center gap-1 text-[11px] text-gray-500 pt-3">
-          <span>&larr; Swipe to view more verified customer reviews &rarr;</span>
+          <span>&larr; Swipe to view more customer reviews &rarr;</span>
         </div>
       </div>
     </section>

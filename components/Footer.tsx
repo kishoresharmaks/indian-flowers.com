@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import BrandLogo, { LotusIcon } from './BrandLogo';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES, IPickupHub, DEFAULT_PICKUP_HUBS } from '@/lib/delivery';
+import { sanitizeCategorySlug } from '@/lib/categoryHelpers';
+import { CANONICAL_STOREFRONT_CATEGORIES, SOCIAL_LINKS_DEFAULT } from '@/lib/storefrontDefaults';
 import {
   Phone,
   Mail,
@@ -25,7 +27,7 @@ import {
 } from 'lucide-react';
 
 interface FooterProps {
-  categories?: { _id?: string; name: string }[];
+  categories?: { _id?: string; name: string; slug?: string }[];
   onSelectCategory?: (category: string) => void;
   onTrackOrderClick?: () => void;
   contactPhone?: string;
@@ -34,15 +36,23 @@ interface FooterProps {
   pickupHubs?: IPickupHub[];
 }
 
-export const PICKUP_LOCATIONS = [
-  { city: 'Houston', state: 'TX', label: 'Houston, TX' },
-  { city: 'Tampa', state: 'FL', label: 'Tampa, FL' },
-  { city: 'Sacramento', state: 'CA', label: 'Sacramento, CA' },
-  { city: 'Reminderville', state: 'OH', label: 'Reminderville, OH' },
-  { city: 'Livermore', state: 'CA', label: 'Livermore, CA' },
-  { city: 'Greenwood Village', state: 'CO', label: 'Greenwood Village, CO' },
-  { city: 'Denver', state: 'CO', label: 'Denver, CO' },
-];
+export const PICKUP_LOCATIONS = DEFAULT_DELIVERY_MODES
+  .filter((m) => m.type === 'pickup' && m.active !== false)
+  .map((m) => {
+    const label =
+      m.pickupLocation?.trim() ||
+      m.name
+        .replace(/Local\s*pickup/i, '')
+        .replace(/[()]/g, '')
+        .replace(/^[\s-]+|[\s-]+$/g, '')
+        .trim();
+    const parts = label.split(',').map((s) => s.trim());
+    return {
+      city: parts[0] || label,
+      state: parts[1] || '',
+      label,
+    };
+  });
 
 /**
  * Extracts active pickup location labels dynamically from Store Settings delivery options.
@@ -87,44 +97,36 @@ export function PinterestIcon({ className = 'w-4 h-4' }: { className?: string })
 export const SOCIAL_LINKS = [
   {
     name: 'Facebook',
-    href: 'https://www.facebook.com/indianflowersusa',
+    href: SOCIAL_LINKS_DEFAULT.facebook,
     icon: Facebook,
     ariaLabel: 'Follow The Indian Flowers on Facebook',
   },
   {
     name: 'Instagram',
-    href: 'https://www.instagram.com/indian_flowers_usa/',
+    href: SOCIAL_LINKS_DEFAULT.instagram,
     icon: Instagram,
     ariaLabel: 'Follow The Indian Flowers on Instagram',
   },
   {
     name: 'YouTube',
-    href: 'https://www.youtube.com/@Indianflowers-2020',
+    href: SOCIAL_LINKS_DEFAULT.youtube,
     icon: Youtube,
     ariaLabel: 'Subscribe to The Indian Flowers on YouTube',
   },
   {
     name: 'Pinterest',
-    href: 'https://in.pinterest.com/indianflowers01/',
+    href: SOCIAL_LINKS_DEFAULT.pinterest,
     icon: PinterestIcon,
     ariaLabel: 'Follow The Indian Flowers on Pinterest',
   },
 ];
 
-export const DEFAULT_FOOTER_CATEGORIES: { _id?: string; name: string }[] = [
-  { _id: 'cat-wedding', name: 'Indian Wedding Garlands' },
-  { _id: 'cat-nanthiyavattom', name: 'Nanthiyavattom Garlands' },
-  { _id: 'cat-tuberose', name: 'Tube Rose Lily Garlands' },
-  { _id: 'cat-pooja-flowers', name: 'Pooja flowers' },
-  { _id: 'cat-pooja-leaves', name: 'Pooja leaves' },
-  { _id: 'cat-strings', name: 'strings' },
-  { _id: 'cat-decor', name: 'Decor Items' },
-  { _id: 'cat-coconut', name: 'Coconut' },
-  { _id: 'cat-event', name: 'Event Decoration' },
-  { _id: 'cat-temple', name: 'Temple and Pooja Garlands' },
-  { _id: 'cat-housewarming', name: 'House warming Garlands' },
-  { _id: 'cat-veni', name: 'Veni' },
-];
+export const DEFAULT_FOOTER_CATEGORIES: { _id?: string; name: string; slug?: string }[] =
+  CANONICAL_STOREFRONT_CATEGORIES.map((cat) => ({
+    _id: cat._id,
+    name: cat.name,
+    slug: cat.slug,
+  }));
 
 export default function Footer({
   categories = [],
@@ -334,13 +336,13 @@ export default function Footer({
                   <Link href="/blog" className="block py-1 text-emerald-200 font-medium hover:text-white transition-colors">
                     &rsaquo; Floral Blog &amp; Care Guides
                   </Link>
-                  <Link href="/#products-section" onClick={() => handleCategoryClick('All')} className="block py-1 hover:text-white transition-colors">
+                  <Link href="/shop" onClick={() => handleCategoryClick('All')} className="block py-1 hover:text-white transition-colors">
                     &rsaquo; All Fresh Indian Flowers
                   </Link>
                   {displayCategories.map((cat) => (
                     <Link
-                      key={cat._id || cat.name}
-                      href={`/?category=${encodeURIComponent(cat.name)}#products-section`}
+                      key={cat._id || cat.slug || cat.name}
+                      href={`/product-category/${cat.slug || sanitizeCategorySlug(cat.name)}`}
                       onClick={() => handleCategoryClick(cat.name)}
                       className="block py-1 hover:text-white transition-colors"
                     >
@@ -577,9 +579,9 @@ export default function Footer({
 
             {/* Column 2: Quick Links & Floral Categories (2.5 cols) */}
             <div className="col-span-2 space-y-2.5">
-              <h4 className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8]">
+              <p className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8]">
                 Quick Links &amp; Shop
-              </h4>
+              </p>
               <ul className="space-y-1 text-xs text-white/75 font-normal">
                 <li>
                   <Link href="/about" className="hover:text-white transition-colors flex items-center gap-1.5 font-medium text-emerald-200 py-1 min-h-[28px]">
@@ -600,24 +602,19 @@ export default function Footer({
                   </Link>
                 </li>
                 <li>
-                  <Link href="/#products-section" onClick={() => handleCategoryClick('All')} className="hover:text-white transition-colors block py-1 min-h-[28px]">
+                  <Link href="/shop" onClick={() => handleCategoryClick('All')} className="hover:text-white transition-colors block py-1 min-h-[28px]">
                     All Fresh Flowers
                   </Link>
                 </li>
                 {displayCategories.map((cat) => (
-                  <li key={cat._id || cat.name}>
-                    {onSelectCategory ? (
-                      <button
-                        onClick={() => handleCategoryClick(cat.name)}
-                        className="hover:text-white transition-colors text-left block w-full py-1 min-h-[28px]"
-                      >
-                        {cat.name}
-                      </button>
-                    ) : (
-                      <Link href={`/?category=${encodeURIComponent(cat.name)}#products-section`} className="hover:text-white transition-colors block py-1 min-h-[28px]">
-                        {cat.name}
-                      </Link>
-                    )}
+                  <li key={cat._id || cat.slug || cat.name}>
+                    <Link
+                      href={`/product-category/${cat.slug || sanitizeCategorySlug(cat.name)}`}
+                      onClick={() => handleCategoryClick(cat.name)}
+                      className="hover:text-white transition-colors block py-1 min-h-[28px]"
+                    >
+                      {cat.name}
+                    </Link>
                   </li>
                 ))}
                 <li>
@@ -630,9 +627,9 @@ export default function Footer({
 
             {/* Column 3: Customer Care & Policies (2.5 cols) */}
             <div className="col-span-3 space-y-2.5">
-              <h4 className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8]">
+              <p className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8]">
                 Customer Care &amp; Legal
-              </h4>
+              </p>
               <ul className="space-y-1 text-xs text-white/75 font-normal">
                 {onTrackOrderClick ? (
                   <li>
@@ -694,10 +691,10 @@ export default function Footer({
 
             {/* Column 4: Locations & Pickup Hubs (3 cols) */}
             <div className="col-span-3 space-y-2.5">
-              <h4 className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8] flex items-center gap-1.5">
+              <p className="font-semibold text-xs uppercase tracking-wider text-[#8FE7B8] flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-[#8FE7B8]" />
                 <span>Locations &amp; Pickup Hubs</span>
-              </h4>
+              </p>
 
               {/* Combined Sleek Hubs Card */}
               <div className="bg-emerald-950/80 border border-emerald-800/70 rounded-xl p-3.5 space-y-2 text-xs">

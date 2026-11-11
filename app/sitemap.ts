@@ -6,10 +6,17 @@ import Policy from '@/models/Policy';
 import Blog from '@/models/Blog';
 import { DEFAULT_POLICIES } from '@/lib/defaultPolicies';
 import { DEFAULT_BLOGS } from '@/lib/defaultBlogs';
+import { CANONICAL_STOREFRONT_CATEGORIES } from '@/lib/storefrontDefaults';
 import { getSiteUrl } from '@/lib/siteUrl';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600; // Revalidate every hour
+
+function safeDate(val: unknown, fallback: Date): Date {
+  if (!val) return fallback;
+  const parsed = new Date(val as string | number | Date);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getSiteUrl();
@@ -67,13 +74,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ? dbPolicies
         : DEFAULT_POLICIES.filter((p) => p.isPublished).map((p) => ({
             slug: p.slug,
-            updatedAt: new Date(),
+            updatedAt: LAST_LAYOUT_UPDATE,
           }));
 
     policySlugs.forEach((pol: any) => {
       routes.push({
         url: `${baseUrl}/policy/${pol.slug}`,
-        lastModified: pol.updatedAt ? new Date(pol.updatedAt) : new Date(),
+        lastModified: safeDate(pol.updatedAt, LAST_LAYOUT_UPDATE),
         changeFrequency: 'weekly',
         priority: 0.7,
       });
@@ -82,35 +89,81 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     DEFAULT_POLICIES.filter((p) => p.isPublished).forEach((p) => {
       routes.push({
         url: `${baseUrl}/policy/${p.slug}`,
-        lastModified: new Date(),
+        lastModified: LAST_LAYOUT_UPDATE,
         changeFrequency: 'weekly',
         priority: 0.7,
       });
     });
   }
 
-  // 3. Category Landing Pages (/product-category/[slug])
+  // 3. Populated Category & Subcategory Landing Pages (/product-category/[slug])
   try {
     const categoryMap = new Map<string, Date>();
 
-    const [dbCategories, distinctCatSlugs] = await Promise.all([
-      Category.find({}, 'slug updatedAt').lean(),
-      Product.distinct('categorySlug'),
-    ]);
+    const [dbCategories, distinctCatSlugs, distinctCatArraySlugs, distinctSubSlugs] =
+      await Promise.all([
+        Category.find({}, 'slug updatedAt subcategories').lean(),
+        Product.distinct('categorySlug', {
+          isActive: { $ne: false },
+          isSeoLanding: { $ne: true },
+          hideFromHome: { $ne: true },
+        }),
+        Product.distinct('categories.slug', {
+          isActive: { $ne: false },
+          isSeoLanding: { $ne: true },
+          hideFromHome: { $ne: true },
+        }),
+        Product.distinct('subcategorySlug', {
+          isActive: { $ne: false },
+          isSeoLanding: { $ne: true },
+          hideFromHome: { $ne: true },
+        }),
+      ]);
 
-    dbCategories.forEach((c: any) => {
-      if (c.slug) {
-        const slug = c.slug.toLowerCase().trim();
-        categoryMap.set(slug, c.updatedAt ? new Date(c.updatedAt) : LAST_LAYOUT_UPDATE);
+    const populatedCategorySlugs = new Set<string>(
+      [...distinctCatSlugs, ...distinctCatArraySlugs]
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.toLowerCase().trim())
+    );
+    const populatedSubcategorySlugs = new Set<string>(
+      distinctSubSlugs
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.toLowerCase().trim())
+    );
+
+    const sourceCategories =
+      dbCategories && dbCategories.length > 0
+        ? dbCategories
+        : CANONICAL_STOREFRONT_CATEGORIES;
+
+    const enforcePopulatedFilter =
+      populatedCategorySlugs.size > 0 || populatedSubcategorySlugs.size > 0;
+
+    sourceCategories.forEach((c: any) => {
+      const catSlug = typeof c.slug === 'string' ? c.slug.toLowerCase().trim() : '';
+      if (!catSlug) return;
+
+      const catUpdatedAt = safeDate(c.updatedAt, LAST_LAYOUT_UPDATE);
+      const hasPopulatedSub =
+        Array.isArray(c.subcategories) &&
+        c.subcategories.some((sub: any) => {
+          const s = typeof sub?.slug === 'string' ? sub.slug.toLowerCase().trim() : '';
+          return Boolean(s && populatedSubcategorySlugs.has(s));
+        });
+
+      if (!enforcePopulatedFilter || populatedCategorySlugs.has(catSlug) || hasPopulatedSub) {
+        categoryMap.set(catSlug, catUpdatedAt);
       }
-    });
 
-    distinctCatSlugs.forEach((s: any) => {
-      if (s && typeof s === 'string' && s.trim()) {
-        const slug = s.toLowerCase().trim();
-        if (!categoryMap.has(slug)) {
-          categoryMap.set(slug, LAST_LAYOUT_UPDATE);
-        }
+      if (Array.isArray(c.subcategories)) {
+        c.subcategories.forEach((sub: any) => {
+          const subSlug = typeof sub?.slug === 'string' ? sub.slug.toLowerCase().trim() : '';
+          if (!subSlug) return;
+          if (enforcePopulatedFilter && !populatedSubcategorySlugs.has(subSlug)) return;
+          if (!categoryMap.has(subSlug)) {
+            categoryMap.set(subSlug, safeDate(sub.updatedAt, catUpdatedAt));
+          }
+        });
       }
     });
 
@@ -128,11 +181,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 4. Product Slugs (/product/[slug])
   try {
-    const products = await Product.find({ isActive: { $ne: false } }, 'slug _id updatedAt').lean();
+    const products = await Product.find(
+      { isActive: { $ne: false } },
+      'slug _id updatedAt createdAt'
+    ).lean();
     products.forEach((item: any) => {
       routes.push({
         url: `${baseUrl}/product/${item.slug || item._id}`,
-        lastModified: item.updatedAt ? new Date(item.updatedAt) : new Date(),
+        lastModified: safeDate(item.updatedAt || item.createdAt, LAST_LAYOUT_UPDATE),
         changeFrequency: 'weekly',
         priority: 0.85,
       });
@@ -143,7 +199,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // 5. Dynamic Blog & Floral Care Guides (/blog/[slug])
   try {
-    const dbBlogs = await Blog.find({ isPublished: true, 'seo.noIndex': { $ne: true } }, 'slug updatedAt publishedAt').lean();
+    const dbBlogs = await Blog.find(
+      { isPublished: true, 'seo.noIndex': { $ne: true } },
+      'slug updatedAt publishedAt createdAt'
+    ).lean();
     const blogList =
       dbBlogs && dbBlogs.length > 0
         ? dbBlogs
@@ -152,7 +211,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     blogList.forEach((b: any) => {
       routes.push({
         url: `${baseUrl}/blog/${b.slug}`,
-        lastModified: b.updatedAt ? new Date(b.updatedAt) : b.publishedAt ? new Date(b.publishedAt) : new Date(),
+        lastModified: safeDate(b.updatedAt || b.publishedAt || b.createdAt, LAST_LAYOUT_UPDATE),
         changeFrequency: 'weekly',
         priority: 0.8,
       });
@@ -161,7 +220,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     DEFAULT_BLOGS.filter((b) => b.isPublished && !b.seo?.noIndex).forEach((b) => {
       routes.push({
         url: `${baseUrl}/blog/${b.slug}`,
-        lastModified: new Date(),
+        lastModified: LAST_LAYOUT_UPDATE,
         changeFrequency: 'weekly',
         priority: 0.8,
       });

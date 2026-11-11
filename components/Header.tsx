@@ -29,6 +29,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { PinterestIcon } from './Footer';
+import { CANONICAL_STOREFRONT_CATEGORIES, SOCIAL_LINKS_DEFAULT } from '@/lib/storefrontDefaults';
+import { sanitizeCategorySlug } from '@/lib/categoryHelpers';
 
 export interface HeaderSubcategoryItem {
   _id?: string;
@@ -157,64 +159,7 @@ function GridNineIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   );
 }
 
-const DEFAULT_HEADER_CATEGORIES: HeaderCategoryItem[] = [
-  {
-    name: 'STRINGS & LEAVES',
-    slug: 'strings-and-leaves',
-    image: '/images/categories/cat-jasmine-strings.jpg',
-    order: 1,
-    subcategories: [
-      { name: 'Strings / Jasmine Strings', slug: 'strings-jasmine-strings', image: '/images/products/prod-madurai-mallipoo.jpg', order: 1 },
-      { name: 'Pooja Leaves', slug: 'pooja-leaves', image: '/images/products/prod-mango-leaves-mavilai.jpg', order: 2 },
-      { name: 'Pooja Flowers', slug: 'pooja-flowers', image: '/images/products/prod-orange-marigold-loose.jpg', order: 3 },
-      { name: 'Banana Leaves', slug: 'banana-leaves', image: '/images/products/prod-banana-leaves-cuts.jpg', order: 4 },
-      { name: 'Decor Items', slug: 'decor-items', image: '/images/categories/cat-pooja-kits.jpg', order: 5 },
-    ],
-  },
-  {
-    name: 'WEDDING GARLANDS',
-    slug: 'wedding-garlands',
-    image: '/images/categories/cat-wedding-garlands.jpg',
-    order: 2,
-    subcategories: [
-      { name: 'Wedding Garlands', slug: 'wedding-garlands-sub', image: '/images/categories/cat-wedding-garlands.jpg', order: 1 },
-      { name: 'Rose Petal Garlands', slug: 'rose-petal-garlands', image: '/images/products/prod-rose-petal-varmala.jpg', order: 2 },
-      { name: 'Button Rose Garlands', slug: 'button-rose-garlands', image: '/images/products/new/5-2.png', order: 3 },
-      { name: 'Lilly Garlands', slug: 'lilly-garlands', image: '/images/products/prod-sampangi-string.jpg', order: 4 },
-      { name: 'Carnation Garlands', slug: 'carnation-garlands', image: '/images/products/prod-carnation-rose-garland.jpg', order: 5 },
-      { name: 'Exchange Garlands', slug: 'exchange-garlands', image: '/images/banners/hero-wedding-tif-exch.jpg', order: 6 },
-      { name: 'North Indian Garlands', slug: 'north-indian-garlands', image: '/images/banners/hero-wedding-tif-rose.jpg', order: 7 },
-      { name: 'Veni, Jadai', slug: 'veni-jadai', image: '/images/products/prod-jasmine-rose-veni.jpg', order: 8 },
-      { name: 'Coconut', slug: 'coconut', image: '/wp-content/uploads/2024/11/Untitled-design-46.webp', order: 9 },
-    ],
-  },
-  {
-    name: 'HOUSE WARMING GARLANDS',
-    slug: 'house-warming-garlands',
-    image: '/images/banners/hero-wedding-tif-temple.jpg',
-    order: 3,
-    subcategories: [
-      { name: 'Button Rose Door Garlands', slug: 'button-rose-door-garlands', image: '/images/products/new/5-2.png', order: 1 },
-      { name: 'Coconut Thoranam', slug: 'coconut-thoranam', image: '/images/products/prod-durva-bilva-combo.jpg', order: 2 },
-      { name: 'Mango Leaves Thoranam', slug: 'mango-leaves-thoranam', image: '/images/products/prod-mango-leaves-mavilai.jpg', order: 3 },
-      { name: 'Button Rose String', slug: 'button-rose-string', image: '/images/products/new/5-3.png', order: 4 },
-    ],
-  },
-  {
-    name: 'TEMPLE GARLANDS',
-    slug: 'temple-garlands',
-    image: '/images/products/prod-marigold-temple-garland.jpg',
-    order: 4,
-    subcategories: [
-      { name: 'Temple and Pooja Garlands', slug: 'temple-and-pooja-garlands', image: '/images/products/prod-marigold-temple-garland.jpg', order: 1 },
-      { name: 'Button Rose Pooja Garlands', slug: 'button-rose-pooja-garlands', image: '/images/products/new/5-4.png', order: 2 },
-      { name: 'Lilly Garlands', slug: 'lilly-temple-garlands', image: '/images/products/prod-lotus-jasmine-garland.jpg', order: 3 },
-      { name: 'Vadamalli Garlands', slug: 'vadamalli-garlands', image: '/images/products/prod-navagraha-pooja-mix.jpg', order: 4 },
-      { name: 'Vilvam Garlands', slug: 'vilvam-garlands', image: '/images/products/prod-durva-bilva-combo.jpg', order: 5 },
-      { name: 'Green Leaves Garlands', slug: 'green-leaves-garlands', image: '/images/products/prod-tulsi-mani-garland.jpg', order: 6 },
-    ],
-  },
-];
+const DEFAULT_HEADER_CATEGORIES: HeaderCategoryItem[] = CANONICAL_STOREFRONT_CATEGORIES;
 
 export default function Header({
   cartItemCount,
@@ -817,23 +762,25 @@ export default function Header({
                 {/* 4. Parent Categories with Subcategories (Upgraded Visual Mega-Menu) */}
                 {activeCategories.map((cat, catIdx) => {
                   const hasSub = Array.isArray(cat.subcategories) && cat.subcategories.length > 0;
+                  const catSlug = cat.slug || sanitizeCategorySlug(cat.name);
                   const isSelected =
                     selectedCategory.trim().toLowerCase() === cat.name.trim().toLowerCase() ||
-                    Boolean(cat.slug && selectedCategory.trim().toLowerCase() === cat.slug.trim().toLowerCase());
+                    Boolean(catSlug && selectedCategory.trim().toLowerCase() === catSlug.trim().toLowerCase());
                   const isOpen = openDropdownKey === cat.name;
                   const isAlignRight = catIdx >= 2;
 
                   return (
                     <li
-                      key={cat.slug || cat.name}
+                      key={catSlug || cat.name}
                       className="relative shrink-0"
                       onMouseEnter={() => hasSub && handleDropdownMouseEnter(cat.name)}
                       onMouseLeave={hasSub ? handleDropdownMouseLeave : undefined}
                     >
-                      <button
-                        type="button"
+                      <Link
+                        href={`/product-category/${encodeURIComponent(catSlug)}`}
                         onClick={() => {
-                          handleCategorySelect(cat.slug || cat.name);
+                          setOpenDropdownKey(null);
+                          if (onSelectCategory) onSelectCategory(catSlug);
                         }}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 uppercase tracking-wide transition-all duration-150 whitespace-nowrap cursor-pointer group rounded-xl text-[11.5px] lg:text-[12px] xl:text-[12.5px] font-semibold ${
                           isSelected
@@ -853,7 +800,7 @@ export default function Header({
                             }`}
                           />
                         )}
-                      </button>
+                      </Link>
 
                       {/* LUXURY BOTANICAL VISUAL MEGA-MENU (FROSTED GLASS EFFECT & CRYSTAL-CLEAR TEXT) */}
                       {hasSub && isOpen && (
@@ -876,30 +823,37 @@ export default function Header({
                                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                                   <span>{cat.name} COLLECTIONS</span>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCategorySelect(cat.slug || cat.name)}
+                                <Link
+                                  href={`/product-category/${encodeURIComponent(catSlug)}`}
+                                  onClick={() => {
+                                    setOpenDropdownKey(null);
+                                    if (onSelectCategory) onSelectCategory(catSlug);
+                                  }}
                                   className="text-[11.5px] font-bold text-[#0B3B24] hover:text-[#1C563F] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <span>View All ({cat.subcategories.length})</span>
                                   <ChevronRight className="w-3.5 h-3.5" />
-                                </button>
+                                </Link>
                               </div>
 
                               <div className="grid grid-cols-2 gap-2">
                                 {cat.subcategories.map((sub: any) => {
+                                  const subSlug = sub.slug || sanitizeCategorySlug(sub.name);
                                   const isSubSelected =
                                     (selectedCategory.trim().toLowerCase() === cat.name.trim().toLowerCase() ||
-                                      Boolean(cat.slug && selectedCategory.trim().toLowerCase() === cat.slug.trim().toLowerCase())) &&
+                                      Boolean(catSlug && selectedCategory.trim().toLowerCase() === catSlug.trim().toLowerCase())) &&
                                     (selectedSubcategory.trim().toLowerCase() === sub.name.trim().toLowerCase() ||
-                                      Boolean(sub.slug && selectedSubcategory.trim().toLowerCase() === sub.slug.trim().toLowerCase()));
+                                      Boolean(subSlug && selectedSubcategory.trim().toLowerCase() === subSlug.trim().toLowerCase()));
                                   const thumb = sub.image || cat.image || '/images/categories/cat-wedding-garlands.jpg';
 
                                   return (
-                                    <button
-                                      key={sub.slug || sub.name}
-                                      type="button"
-                                      onClick={() => handleCategorySelect(cat.slug || cat.name, sub.name)}
+                                    <Link
+                                      key={subSlug || sub.name}
+                                      href={`/product-category/${encodeURIComponent(subSlug)}`}
+                                      onClick={() => {
+                                        setOpenDropdownKey(null);
+                                        if (onSelectCategory) onSelectCategory(catSlug, sub.name);
+                                      }}
                                       className={`group flex items-center gap-2.5 p-2 rounded-xl text-left transition-all cursor-pointer border ${
                                         isSubSelected
                                           ? 'bg-emerald-50 text-[#0B3B24] border-emerald-300 ring-1 ring-emerald-200 shadow-2xs'
@@ -927,7 +881,7 @@ export default function Header({
                                           <ChevronRight className="w-2.5 h-2.5" />
                                         </span>
                                       </div>
-                                    </button>
+                                    </Link>
                                   );
                                 })}
                               </div>
@@ -949,22 +903,25 @@ export default function Header({
                                     🌿 100% Fresh
                                   </span>
                                 </div>
-                                <h4 className="text-xs font-bold text-stone-900 leading-snug line-clamp-1">
+                                <p className="text-xs font-bold text-stone-900 leading-snug line-clamp-1">
                                   {cat.name}
-                                </h4>
+                                </p>
                                 <p className="text-[11px] text-stone-600 line-clamp-2 mt-1 leading-relaxed">
                                   Handcrafted with fresh flowers, delivered cold-chain across USA.
                                 </p>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleCategorySelect(cat.slug || cat.name)}
+                              <Link
+                                href={`/product-category/${encodeURIComponent(catSlug)}`}
+                                onClick={() => {
+                                  setOpenDropdownKey(null);
+                                  if (onSelectCategory) onSelectCategory(catSlug);
+                                }}
                                 className="mt-3 w-full py-2 px-3 rounded-xl bg-[#0B3B24] hover:bg-[#134633] text-white text-xs font-bold text-center transition-all flex items-center justify-center gap-1.5 shadow-xs hover:shadow-md cursor-pointer active:scale-95"
                               >
                                 <span>Shop {cat.name.split(' ')[0]}</span>
                                 <ChevronRight className="w-3.5 h-3.5" />
-                              </button>
+                              </Link>
                             </div>
                           </div>
                         </div>
@@ -1119,11 +1076,12 @@ export default function Header({
             {activeCategories.map((cat) => {
               const hasSub = Array.isArray(cat.subcategories) && cat.subcategories.length > 0;
               const isExpanded = mobileExpandedCatName === cat.name;
+              const catSlug = cat.slug || sanitizeCategorySlug(cat.name);
 
               if (hasSub) {
                 return (
                   <div
-                    key={cat.slug || cat.name}
+                    key={catSlug || cat.name}
                     className="rounded-lg overflow-hidden border border-emerald-100/70 bg-emerald-50/20"
                   >
                     <button
@@ -1143,23 +1101,32 @@ export default function Header({
 
                     {isExpanded && (
                       <div className="p-2 space-y-1 bg-white">
-                        <button
-                          type="button"
-                          onClick={() => handleCategorySelect(cat.slug || cat.name)}
-                          className="w-full text-left py-1.5 px-2.5 text-xs font-semibold text-[#0B3B24] hover:underline"
+                        <Link
+                          href={`/product-category/${encodeURIComponent(catSlug)}`}
+                          onClick={() => {
+                            toggleMobileMenu(false);
+                            if (onSelectCategory) onSelectCategory(catSlug);
+                          }}
+                          className="block w-full text-left py-1.5 px-2.5 text-xs font-semibold text-[#0B3B24] hover:underline"
                         >
                           &bull; View All {cat.name}
-                        </button>
-                        {cat.subcategories.map((sub: any) => (
-                          <button
-                            key={sub.slug || sub.name}
-                            type="button"
-                            onClick={() => handleCategorySelect(cat.slug || cat.name, sub.name)}
-                            className="w-full text-left py-1.5 px-2.5 text-xs font-medium text-stone-700 hover:text-[#0B3B24] hover:bg-stone-50 rounded"
-                          >
-                            &bull; {sub.name}
-                          </button>
-                        ))}
+                        </Link>
+                        {cat.subcategories.map((sub: any) => {
+                          const subSlug = sub.slug || sanitizeCategorySlug(sub.name);
+                          return (
+                            <Link
+                              key={subSlug || sub.name}
+                              href={`/product-category/${encodeURIComponent(subSlug)}`}
+                              onClick={() => {
+                                toggleMobileMenu(false);
+                                if (onSelectCategory) onSelectCategory(catSlug, sub.name);
+                              }}
+                              className="block w-full text-left py-1.5 px-2.5 text-xs font-medium text-stone-700 hover:text-[#0B3B24] hover:bg-stone-50 rounded"
+                            >
+                              &bull; {sub.name}
+                            </Link>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -1167,14 +1134,17 @@ export default function Header({
               }
 
               return (
-                <button
-                  key={cat.slug || cat.name}
-                  type="button"
-                  onClick={() => handleCategorySelect(cat.slug || cat.name)}
+                <Link
+                  key={catSlug || cat.name}
+                  href={`/product-category/${encodeURIComponent(catSlug)}`}
+                  onClick={() => {
+                    toggleMobileMenu(false);
+                    if (onSelectCategory) onSelectCategory(catSlug);
+                  }}
                   className="w-full flex items-center justify-between py-2 px-3 rounded-lg text-sm font-semibold text-stone-800 hover:bg-stone-50 hover:text-[#0B3B24] text-left"
                 >
                   <span>{cat.name}</span>
-                </button>
+                </Link>
               );
             })}
 
@@ -1288,7 +1258,7 @@ export default function Header({
                 <Youtube className="w-4 h-4" />
               </a>
               <a
-                href="https://in.pinterest.com/indianflowers01/"
+                href={SOCIAL_LINKS_DEFAULT.pinterest}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-8 h-8 rounded-full bg-stone-100 hover:bg-[#BD081C] hover:text-white flex items-center justify-center text-stone-600 transition-colors"

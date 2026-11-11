@@ -56,6 +56,7 @@ interface ProductCardProps {
   onToggleWishlist?: (product: Product) => void;
   loading?: boolean;
   onShare?: (product: Product) => void;
+  headingTag?: 'h2' | 'h3';
 }
 
 export default function ProductCard({
@@ -65,7 +66,9 @@ export default function ProductCard({
   isWishlisted,
   onToggleWishlist,
   onShare,
+  headingTag = 'h3',
 }: ProductCardProps) {
+  const HeadingTag = headingTag;
   const [isAdding, setIsAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [localFavorite, setLocalFavorite] = useState(false);
@@ -301,9 +304,9 @@ export default function ProductCard({
             data-no-loader={isModalTrigger ? 'true' : undefined}
             className="block group/title"
           >
-            <h3 className="text-[12.5px] sm:text-[14px] font-semibold text-stone-900 group-hover/title:text-[#0B3B24] transition-colors leading-[1.3] line-clamp-2 min-h-[33px] sm:min-h-[37px] text-left">
+            <HeadingTag className="text-[12.5px] sm:text-[14px] font-semibold text-stone-900 group-hover/title:text-[#0B3B24] transition-colors leading-[1.3] line-clamp-2 min-h-[33px] sm:min-h-[37px] text-left">
               {product.name}
-            </h3>
+            </HeadingTag>
           </Link>
         </div>
 

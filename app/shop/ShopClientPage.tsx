@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
+import { PublicStorefrontSettings } from '@/lib/storefrontData';
 import {
+  ChevronLeft,
   ChevronRight,
   ArrowUpDown,
   Filter,
@@ -17,8 +19,6 @@ import {
   Search,
   ShoppingBag,
   X,
-  Layers,
-  Check,
   RotateCcw,
 } from 'lucide-react';
 
@@ -40,8 +40,8 @@ export interface MainCategoryItem {
 
 interface Props {
   initialProducts: Product[];
-  initialNextCursor?: string | null;
-  initialHasMore?: boolean;
+  initialPage?: number;
+  initialTotalPages?: number;
   initialTotalCount?: number;
   initialAllCount?: number;
   mainCategories: MainCategoryItem[];
@@ -49,12 +49,13 @@ interface Props {
   initialSubcategory?: string;
   initialSearch?: string;
   initialSort?: 'featured' | 'price-asc' | 'price-desc' | 'name';
+  storeSettings?: PublicStorefrontSettings | null;
 }
 
 export default function ShopClientPage({
   initialProducts = [],
-  initialNextCursor = null,
-  initialHasMore = false,
+  initialPage = 1,
+  initialTotalPages = 1,
   initialTotalCount = 0,
   initialAllCount = 0,
   mainCategories = [],
@@ -62,15 +63,15 @@ export default function ShopClientPage({
   initialSubcategory = 'all',
   initialSearch = '',
   initialSort = 'featured',
+  storeSettings = null,
 }: Props) {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
-  // Storefront & Pagination State
+  // Storefront & Pagination State (synced from SSR on navigation)
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
-  const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  const [totalCount, setTotalCount] = useState<number>(initialTotalCount || initialProducts.length);
+  const [page, setPage] = useState<number>(initialPage);
+  const [totalPages, setTotalPages] = useState<number>(initialTotalPages);
+  const [totalCount, setTotalCount] = useState<number>(initialTotalCount);
 
   // Filters & Sorting State
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
@@ -78,12 +79,27 @@ export default function ShopClientPage({
   const [searchQuery, setSearchQuery] = useState<string>(initialSearch);
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>(initialSort);
 
-  // Reference to track last loaded query params to avoid redundant refetches
-  const lastLoadedParamsRef = useRef<string>(searchParams ? searchParams.toString() : '');
+  // Sync SSR props on query/page navigation
+  useEffect(() => {
+    setProducts(initialProducts);
+    setPage(initialPage);
+    setTotalPages(initialTotalPages);
+    setTotalCount(initialTotalCount);
+    setSelectedCategory(initialCategory);
+    setSelectedSubcategory(initialSubcategory);
+    setSearchQuery(initialSearch);
+    setSortBy(initialSort);
+  }, [
+    initialProducts,
+    initialPage,
+    initialTotalPages,
+    initialTotalCount,
+    initialCategory,
+    initialSubcategory,
+    initialSearch,
+    initialSort,
+  ]);
 
-  // Loading States
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [isFiltering, setIsFiltering] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
   // Cart & Wishlist State
@@ -222,277 +238,45 @@ export default function ShopClientPage({
   };
 
   // Core Cursor-Based Query Execution
-  const fetchFilteredProducts = async ({
-    category = selectedCategory,
-    subcategory = selectedSubcategory,
-    search = searchQuery,
-    sort = sortBy,
-    cursor = null,
-    append = false,
-  }: {
-    category?: string;
-    subcategory?: string;
-    search?: string;
-    sort?: 'featured' | 'price-asc' | 'price-desc' | 'name';
-    cursor?: string | null;
-    append?: boolean;
-  }) => {
-    if (append) {
-      setIsLoadingMore(true);
-    } else {
-      setIsFiltering(true);
-    }
-
-    try {
+  const buildShopHref = useCallback(
+    ({
+      category = selectedCategory,
+      subcategory = selectedSubcategory,
+      search = searchQuery.trim(),
+      sort = sortBy,
+      targetPage = 1,
+    }: {
+      category?: string;
+      subcategory?: string;
+      search?: string;
+      sort?: 'featured' | 'price-asc' | 'price-desc' | 'name';
+      targetPage?: number;
+    }) => {
       const params = new URLSearchParams();
-      if (category && category !== 'all') params.set('categorySlug', category);
+      if (category && category !== 'all') params.set('category', category);
       if (subcategory && subcategory !== 'all') params.set('subcategory', subcategory);
-      if (search && search.trim()) params.set('search', search.trim());
-      params.set('sortBy', sort);
-      params.set('limit', '16');
-      params.set('paginate', 'true');
-      params.set('excludeSeo', 'true');
-      if (cursor) params.set('cursor', cursor);
-
-      const res = await fetch(`/api/products?${params.toString()}`);
-      const data = await res.json();
-
-      if (data.success && Array.isArray(data.data)) {
-        if (append) {
-          setProducts((prev) => [...prev, ...data.data]);
-        } else {
-          setProducts(data.data);
-        }
-        setNextCursor(data.nextCursor || null);
-        setHasMore(!!data.hasMore);
-        if (typeof data.totalCount === 'number') {
-          setTotalCount(data.totalCount);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to query products:', err);
-    } finally {
-      setIsLoadingMore(false);
-      setIsFiltering(false);
-    }
-  };
-
-  // Synchronize URL query parameters (e.g. /shop?category=wedding-garlands&subcategory=Rose+Petal+Garlands)
-  useEffect(() => {
-    const currentParamString = searchParams ? searchParams.toString() : '';
-    // Skip if parameters match what is already loaded
-    if (currentParamString === lastLoadedParamsRef.current) {
-      return;
-    }
-    lastLoadedParamsRef.current = currentParamString;
-
-    const rawSearch = searchParams.get('search') || searchParams.get('q') || '';
-    const rawCat = searchParams.get('category') || searchParams.get('categorySlug') || '';
-    const rawSub = searchParams.get('subcategory') || searchParams.get('subcat') || '';
-    const rawSort = searchParams.get('sortBy') || searchParams.get('sort') || '';
-
-    const hasParams = Boolean(
-      rawSearch.trim() ||
-      (rawCat && rawCat.toLowerCase() !== 'all') ||
-      (rawSub && rawSub.toLowerCase() !== 'all') ||
-      rawSort
-    );
-
-    if (!hasParams) {
-      setSelectedCategory('all');
-      setSelectedSubcategory('all');
-      setSearchQuery('');
-      setSortBy('featured');
-      fetchFilteredProducts({
-        category: 'all',
-        subcategory: 'all',
-        search: '',
-        sort: 'featured',
-        cursor: null,
-        append: false,
-      });
-      return;
-    }
-
-    // Resolve Category
-    let resolvedCatSlug = 'all';
-    let matchedCat: MainCategoryItem | undefined;
-
-    if (rawCat && rawCat.toLowerCase() !== 'all') {
-      const cleanCat = rawCat.trim().toLowerCase();
-      matchedCat = mainCategories.find(
-        (c) =>
-          c.slug.toLowerCase() === cleanCat ||
-          c.name.trim().toLowerCase() === cleanCat ||
-          c.slug.toLowerCase() === cleanCat.replace(/[^a-z0-9]+/g, '-') ||
-          (cleanCat === 'strings-leaves' && c.slug === 'strings-and-leaves') ||
-          (cleanCat === 'strings-and-leaves' && c.slug === 'strings-leaves')
-      );
-      resolvedCatSlug = matchedCat ? matchedCat.slug : cleanCat.replace(/[^a-z0-9]+/g, '-');
-    }
-
-    // Resolve Subcategory
-    let resolvedSubName = 'all';
-    if (rawSub && rawSub.toLowerCase() !== 'all') {
-      const cleanSub = rawSub.trim().toLowerCase();
-      const slugSub = cleanSub.replace(/[^a-z0-9]+/g, '-');
-      let matchedSub: SubcategoryItem | undefined;
-      let parentCat: MainCategoryItem | undefined;
-
-      if (matchedCat && matchedCat.subcategories) {
-        matchedSub = matchedCat.subcategories.find(
-          (s) =>
-            s.name.trim().toLowerCase() === cleanSub ||
-            s.slug.toLowerCase() === cleanSub ||
-            s.slug.toLowerCase() === slugSub ||
-            s.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') === slugSub
-        );
-        if (matchedSub) parentCat = matchedCat;
-      }
-
-      if (!matchedSub) {
-        for (const cat of mainCategories) {
-          if (cat.subcategories) {
-            const m = cat.subcategories.find(
-              (s) =>
-                s.name.trim().toLowerCase() === cleanSub ||
-                s.slug.toLowerCase() === cleanSub ||
-                s.slug.toLowerCase() === slugSub ||
-                s.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') === slugSub
-            );
-            if (m) {
-              matchedSub = m;
-              parentCat = cat;
-              break;
-            }
-          }
-        }
-      }
-
-      if (matchedSub) {
-        resolvedSubName = matchedSub.name;
-        if (resolvedCatSlug === 'all' && parentCat) {
-          resolvedCatSlug = parentCat.slug;
-        }
-      } else {
-        resolvedSubName = rawSub.trim();
-      }
-    }
-
-    const nextSort = (['featured', 'price-asc', 'price-desc', 'name'].includes(rawSort)
-      ? rawSort
-      : sortBy) as 'featured' | 'price-asc' | 'price-desc' | 'name';
-
-    setSelectedCategory(resolvedCatSlug);
-    setSelectedSubcategory(resolvedSubName);
-    setSearchQuery(rawSearch.trim());
-    if (rawSort) setSortBy(nextSort);
-
-    fetchFilteredProducts({
-      category: resolvedCatSlug,
-      subcategory: resolvedSubName,
-      search: rawSearch.trim(),
-      sort: nextSort,
-      cursor: null,
-      append: false,
-    });
-  }, [searchParams, mainCategories, sortBy]);
-
-  // Handlers for Filters
-  const handleSelectMainCategory = (slug: string) => {
-    setSelectedCategory(slug);
-    setSelectedSubcategory('all');
-
-    const params = new URLSearchParams();
-    if (slug !== 'all') params.set('category', slug);
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (sortBy !== 'featured') params.set('sortBy', sortBy);
-    const queryStr = params.toString();
-    lastLoadedParamsRef.current = queryStr;
-    window.history.replaceState(null, '', queryStr ? `/shop?${queryStr}` : '/shop');
-
-    fetchFilteredProducts({
-      category: slug,
-      subcategory: 'all',
-      search: searchQuery.trim(),
-      sort: sortBy,
-      cursor: null,
-      append: false,
-    });
-  };
-
-  const handleSelectSubcategory = (subName: string) => {
-    const nextSub =
-      selectedSubcategory.toLowerCase() === subName.toLowerCase() ? 'all' : subName;
-    setSelectedSubcategory(nextSub);
-
-    const params = new URLSearchParams();
-    if (selectedCategory !== 'all') params.set('category', selectedCategory);
-    if (nextSub !== 'all') params.set('subcategory', nextSub);
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (sortBy !== 'featured') params.set('sortBy', sortBy);
-    const queryStr = params.toString();
-    lastLoadedParamsRef.current = queryStr;
-    window.history.replaceState(null, '', queryStr ? `/shop?${queryStr}` : '/shop');
-
-    fetchFilteredProducts({
-      category: selectedCategory,
-      subcategory: nextSub,
-      search: searchQuery.trim(),
-      sort: sortBy,
-      cursor: null,
-      append: false,
-    });
-  };
+      if (search) params.set('search', search);
+      if (sort && sort !== 'featured') params.set('sortBy', sort);
+      if (targetPage > 1) params.set('page', String(targetPage));
+      const queryStr = params.toString();
+      return queryStr ? `/shop?${queryStr}` : '/shop';
+    },
+    [selectedCategory, selectedSubcategory, searchQuery, sortBy]
+  );
 
   const handleSortChange = (newSort: 'featured' | 'price-asc' | 'price-desc' | 'name') => {
     setSortBy(newSort);
-
-    const params = new URLSearchParams();
-    if (selectedCategory !== 'all') params.set('category', selectedCategory);
-    if (selectedSubcategory !== 'all') params.set('subcategory', selectedSubcategory);
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (newSort !== 'featured') params.set('sortBy', newSort);
-    const queryStr = params.toString();
-    lastLoadedParamsRef.current = queryStr;
-    window.history.replaceState(null, '', queryStr ? `/shop?${queryStr}` : '/shop');
-
-    fetchFilteredProducts({
-      sort: newSort,
-      cursor: null,
-      append: false,
-    });
+    router.push(buildShopHref({ sort: newSort, targetPage: 1 }));
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    const params = new URLSearchParams();
-    if (selectedCategory !== 'all') params.set('category', selectedCategory);
-    if (selectedSubcategory !== 'all') params.set('subcategory', selectedSubcategory);
-    if (searchQuery.trim()) params.set('search', searchQuery.trim());
-    if (sortBy !== 'featured') params.set('sortBy', sortBy);
-    const queryStr = params.toString();
-    lastLoadedParamsRef.current = queryStr;
-    window.history.replaceState(null, '', queryStr ? `/shop?${queryStr}` : '/shop');
-
-    fetchFilteredProducts({
-      search: searchQuery,
-      cursor: null,
-      append: false,
-    });
+    router.push(buildShopHref({ search: searchQuery.trim(), targetPage: 1 }));
   };
 
   const handleClearSearch = () => {
     setSearchQuery('');
-    const params = new URLSearchParams();
-    if (selectedCategory !== 'all') params.set('category', selectedCategory);
-    if (selectedSubcategory !== 'all') params.set('subcategory', selectedSubcategory);
-    if (sortBy !== 'featured') params.set('sortBy', sortBy);
-    const queryStr = params.toString();
-    lastLoadedParamsRef.current = queryStr;
-    window.history.replaceState(null, '', queryStr ? `/shop?${queryStr}` : '/shop');
-    fetchFilteredProducts({ search: '', cursor: null, append: false });
+    router.push(buildShopHref({ search: '', targetPage: 1 }));
   };
 
   const handleResetFilters = () => {
@@ -500,25 +284,7 @@ export default function ShopClientPage({
     setSelectedSubcategory('all');
     setSearchQuery('');
     setSortBy('featured');
-    lastLoadedParamsRef.current = '';
-    window.history.replaceState(null, '', '/shop');
-
-    fetchFilteredProducts({
-      category: 'all',
-      subcategory: 'all',
-      search: '',
-      sort: 'featured',
-      cursor: null,
-      append: false,
-    });
-  };
-
-  const handleLoadMore = () => {
-    if (!nextCursor || isLoadingMore) return;
-    fetchFilteredProducts({
-      cursor: nextCursor,
-      append: true,
-    });
+    router.push('/shop');
   };
 
   // Cart Counts
@@ -544,7 +310,27 @@ export default function ShopClientPage({
     ? activeMainCategory.subcategories || []
     : mainCategories.flatMap((c) => c.subcategories || []);
 
-  const progressPercent = Math.min(100, Math.round((products.length / Math.max(1, totalCount)) * 100));
+  const progressPercent = Math.min(100, Math.round((page / Math.max(1, totalPages)) * 100));
+  const rangeStart = totalCount === 0 ? 0 : (page - 1) * 16 + 1;
+  const rangeEnd = Math.min(page * 16, totalCount);
+
+  const paginationItems = (() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = new Set<number>([1, totalPages, page - 1, page, page + 1]);
+    const sorted = Array.from(pages)
+      .filter((p) => p >= 1 && p <= totalPages)
+      .sort((a, b) => a - b);
+    const result: Array<number | 'ellipsis'> = [];
+    for (let i = 0; i < sorted.length; i++) {
+      if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+        result.push('ellipsis');
+      }
+      result.push(sorted[i]);
+    }
+    return result;
+  })();
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between selection:bg-[#0B3B24] selection:text-white font-[family-name:var(--font-plus-jakarta)]">
@@ -557,16 +343,15 @@ export default function ShopClientPage({
         selectedCategory={selectedCategory}
         selectedSubcategory={selectedSubcategory}
         categories={mainCategories as any}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {/* Semantic H1 for SEO Catalog Discovery */}
-        <h1 className="sr-only">
-          Shop Fresh Indian Flowers, Wedding Garlands &amp; Pooja Essentials USA
-        </h1>
-
         {/* Breadcrumb Navigation */}
-        <nav aria-label="Breadcrumb" className="mb-5">
+        <nav aria-label="Breadcrumb" className="mb-4">
           <ol className="flex items-center space-x-2 text-xs sm:text-sm text-stone-500">
             <li>
               <Link href="/" className="hover:text-[#0B3B24] transition-colors">
@@ -579,7 +364,6 @@ export default function ShopClientPage({
             <li>
               <Link
                 href="/shop"
-                onClick={handleResetFilters}
                 className={`hover:text-[#0B3B24] transition-colors ${
                   selectedCategory === 'all' ? 'font-semibold text-[#0B3B24]' : ''
                 }`}
@@ -613,6 +397,16 @@ export default function ShopClientPage({
             )}
           </ol>
         </nav>
+
+        {/* Visible Storefront Catalog Title */}
+        <div className="mb-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C85A78] mb-1">
+            Direct US Cold-Chain Catalog
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-[-0.03em]">
+            Shop Fresh Indian Flowers &amp; Garlands
+          </h1>
+        </div>
 
         {/* Search & Sort Hero Header Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
@@ -664,9 +458,8 @@ export default function ShopClientPage({
         <div className="mb-8">
           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
             {/* All Flowers Pill */}
-            <button
-              type="button"
-              onClick={() => handleSelectMainCategory('all')}
+            <Link
+              href="/shop"
               className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold tracking-tight transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
                 selectedCategory === 'all'
                   ? 'bg-[#0B3B24] text-white shadow-md ring-2 ring-[#0B3B24]/20'
@@ -681,16 +474,15 @@ export default function ShopClientPage({
               >
                 {initialAllCount}
               </span>
-            </button>
+            </Link>
 
             {/* Main Category Pills */}
             {mainCategories.map((cat) => {
               const isActive = selectedCategory.toLowerCase() === cat.slug.toLowerCase();
               return (
-                <button
+                <Link
                   key={cat.slug}
-                  type="button"
-                  onClick={() => handleSelectMainCategory(cat.slug)}
+                  href={`/product-category/${encodeURIComponent(cat.slug)}`}
                   className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold tracking-tight uppercase transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
                     isActive
                       ? 'bg-[#0B3B24] text-white shadow-md ring-2 ring-[#0B3B24]/20'
@@ -707,7 +499,7 @@ export default function ShopClientPage({
                       {cat.count}
                     </span>
                   )}
-                </button>
+                </Link>
               );
             })}
           </div>
@@ -756,19 +548,18 @@ export default function ShopClientPage({
                     <Sparkles className="w-3 h-3 text-emerald-600" />
                     Handcrafted Floral
                   </span>
-                  <h3 className="text-base font-bold text-[#0B3B24] tracking-tight">
+                  <h2 className="text-base font-bold text-[#0B3B24] tracking-tight">
                     {activeMainCategory ? activeMainCategory.name : 'Collections Directory'}
-                  </h3>
+                  </h2>
                 </div>
                 {selectedSubcategory !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSubcategory('all')}
+                  <Link
+                    href={buildShopHref({ subcategory: 'all', targetPage: 1 })}
                     className="text-[11px] text-rose-700 font-bold hover:underline"
                     title="Clear subcategory filter"
                   >
                     Clear
-                  </button>
+                  </Link>
                 )}
               </div>
 
@@ -776,9 +567,8 @@ export default function ShopClientPage({
               <div className="space-y-1.5 overflow-y-auto pr-1 flex-1 scrollbar-thin">
                 {/* "All in Category" Option */}
                 {activeMainCategory && (
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSubcategory('all')}
+                  <Link
+                    href={`/product-category/${encodeURIComponent(activeMainCategory.slug)}`}
                     className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between ${
                       selectedSubcategory === 'all'
                         ? 'bg-[#F4F8F4] text-[#0B3B24] border-l-4 border-[#0B3B24] font-bold shadow-xs'
@@ -795,7 +585,7 @@ export default function ShopClientPage({
                     >
                       {activeMainCategory.count}
                     </span>
-                  </button>
+                  </Link>
                 )}
 
                 {/* Subcategory Cards */}
@@ -804,13 +594,10 @@ export default function ShopClientPage({
                     selectedSubcategory.toLowerCase() === sub.name.toLowerCase() ||
                     Boolean(sub.slug && selectedSubcategory.toLowerCase() === sub.slug.toLowerCase());
                   return (
-                    <button
+                    <Link
                       key={sub.slug || sub.name}
-                      type="button"
-                      onClick={() => {
-                        handleSelectSubcategory(sub.name);
-                        setIsMobileDrawerOpen(false);
-                      }}
+                      href={`/product-category/${encodeURIComponent(sub.slug)}`}
+                      onClick={() => setIsMobileDrawerOpen(false)}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-between group ${
                         isSubActive
                           ? 'bg-[#F4F8F4] text-[#0B3B24] border-l-4 border-[#0B3B24] font-bold shadow-xs'
@@ -847,7 +634,7 @@ export default function ShopClientPage({
                           {sub.count}
                         </span>
                       )}
-                    </button>
+                    </Link>
                   );
                 })}
               </div>
@@ -855,14 +642,13 @@ export default function ShopClientPage({
               {/* Reset All Button */}
               {(selectedCategory !== 'all' || selectedSubcategory !== 'all' || searchQuery) && (
                 <div className="mt-4 pt-3 border-t border-stone-100 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
+                  <Link
+                    href="/shop"
                     className="w-full py-2 px-3 rounded-xl border border-stone-200 hover:border-stone-300 bg-stone-50 text-stone-600 text-xs font-bold hover:text-stone-900 flex items-center justify-center gap-1.5 transition-all"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset All Filters</span>
-                  </button>
+                  </Link>
                 </div>
               )}
             </div>
@@ -874,8 +660,15 @@ export default function ShopClientPage({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-stone-200">
               <div>
                 <div className="text-sm text-stone-600 font-medium">
-                  Showing <span className="font-semibold text-stone-900">{products.length}</span> of{' '}
-                  <span className="font-semibold text-stone-900">{totalCount}</span> handcrafted designs
+                  {totalCount > 0 ? (
+                    <>
+                      Showing <span className="font-semibold text-stone-900">{rangeStart}–{rangeEnd}</span> of{' '}
+                      <span className="font-semibold text-stone-900">{totalCount}</span> handcrafted designs
+                      {totalPages > 1 ? ` (Page ${page} of ${totalPages})` : ''}
+                    </>
+                  ) : (
+                    <>Showing <span className="font-semibold text-stone-900">0</span> designs</>
+                  )}
                 </div>
                 <div className="w-48 sm:w-64 bg-stone-200 h-1.5 rounded-full overflow-hidden mt-1.5">
                   <div
@@ -890,25 +683,25 @@ export default function ShopClientPage({
                 {selectedCategory !== 'all' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F4F8F4] text-[#0B3B24] border border-emerald-200">
                     <span>{activeMainCategory?.name || selectedCategory}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMainCategory('all')}
+                    <Link
+                      href={buildShopHref({ category: 'all', subcategory: 'all', targetPage: 1 })}
                       className="hover:text-rose-700 ml-0.5"
+                      aria-label="Remove category filter"
                     >
                       <X className="w-3 h-3" />
-                    </button>
+                    </Link>
                   </span>
                 )}
                 {selectedSubcategory !== 'all' && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100/70 text-[#0B3B24] border border-emerald-300">
                     <span>{selectedSubcategory}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSubcategory('all')}
+                    <Link
+                      href={buildShopHref({ subcategory: 'all', targetPage: 1 })}
                       className="hover:text-rose-700 ml-0.5"
+                      aria-label="Remove subcategory filter"
                     >
                       <X className="w-3 h-3" />
-                    </button>
+                    </Link>
                   </span>
                 )}
                 {searchQuery && (
@@ -918,6 +711,7 @@ export default function ShopClientPage({
                       type="button"
                       onClick={handleClearSearch}
                       className="hover:text-rose-700 ml-0.5"
+                      aria-label="Clear search query"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -929,11 +723,7 @@ export default function ShopClientPage({
             {/* Product Grid */}
             {products.length > 0 ? (
               <>
-                <div
-                  className={`grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 transition-opacity duration-200 ${
-                    isFiltering ? 'opacity-40' : 'opacity-100'
-                  }`}
-                >
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
                   {products.map((prod) => (
                     <ProductCard
                       key={prod._id}
@@ -945,36 +735,55 @@ export default function ShopClientPage({
                   ))}
                 </div>
 
-                {/* CURSOR-BASED "LOAD MORE" STREAM CTA */}
-                {hasMore && (
-                  <div className="mt-10 sm:mt-14 text-center flex flex-col items-center">
-                    <button
-                      type="button"
-                      onClick={handleLoadMore}
-                      disabled={isLoadingMore}
-                      className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0B3B24] to-[#1C563F] hover:from-[#134633] hover:to-[#2F6B4F] text-white font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50 flex items-center gap-2.5 cursor-pointer border border-emerald-400/20"
-                    >
-                      {isLoadingMore ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                          <span>Loading Handcrafted Flowers...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Load More Products</span>
-                          <span className="text-xs bg-white/20 text-emerald-100 px-2 py-0.5 rounded-full font-semibold">
-                            {Math.max(0, totalCount - products.length)} more
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
+                {/* CRAWLABLE ?page=N SSR PAGINATION */}
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Pagination"
+                    className="mt-10 sm:mt-14 flex flex-wrap items-center justify-center gap-2"
+                  >
+                    {page > 1 && (
+                      <Link
+                        href={buildShopHref({ targetPage: page - 1 })}
+                        rel="prev"
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-xs sm:text-sm font-semibold text-stone-700 hover:border-[#0B3B24] hover:text-[#0B3B24] transition-colors shadow-2xs"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        <span>Previous</span>
+                      </Link>
+                    )}
 
-                {!hasMore && products.length > 0 && (
-                  <div className="mt-12 text-center text-xs sm:text-sm text-stone-500 font-medium py-3 px-4 rounded-xl bg-stone-100/70 border border-stone-200/60 max-w-md mx-auto">
-                    🌿 You have viewed all {totalCount} handcrafted floral arrangements.
-                  </div>
+                    {paginationItems.map((item, idx) =>
+                      item === 'ellipsis' ? (
+                        <span key={`ellipsis-${idx}`} className="px-2 text-stone-400 text-sm">
+                          &hellip;
+                        </span>
+                      ) : (
+                        <Link
+                          key={item}
+                          href={buildShopHref({ targetPage: item })}
+                          aria-current={item === page ? 'page' : undefined}
+                          className={`min-w-[38px] h-9 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center transition-all border ${
+                            item === page
+                              ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-sm'
+                              : 'bg-white text-stone-700 border-stone-200 hover:border-[#0B3B24] hover:text-[#0B3B24]'
+                          }`}
+                        >
+                          {item}
+                        </Link>
+                      )
+                    )}
+
+                    {page < totalPages && (
+                      <Link
+                        href={buildShopHref({ targetPage: page + 1 })}
+                        rel="next"
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-xs sm:text-sm font-semibold text-stone-700 hover:border-[#0B3B24] hover:text-[#0B3B24] transition-colors shadow-2xs"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </Link>
+                    )}
+                  </nav>
                 )}
               </>
             ) : (
@@ -982,9 +791,9 @@ export default function ShopClientPage({
                 <div className="w-16 h-16 mx-auto mb-4 bg-emerald-50 text-[#0B3B24] rounded-full flex items-center justify-center">
                   <ShoppingBag className="w-8 h-8" />
                 </div>
-                <h3 className="text-lg font-bold text-stone-900 mb-2">
+                <h2 className="text-lg font-bold text-stone-900 mb-2">
                   No matching products found
-                </h3>
+                </h2>
                 <p className="text-sm text-stone-500 mb-6">
                   Try adjusting your search or selecting a different floral collection.
                 </p>
@@ -1006,7 +815,13 @@ export default function ShopClientPage({
         cartGrandTotal={cartGrandTotal}
         onOpenCart={() => window.dispatchEvent(new Event('open-cart'))}
       />
-      <Footer />
+      <Footer
+        categories={mainCategories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
+        deliveryModes={storeSettings?.deliveryModes}
+        pickupHubs={storeSettings?.pickupHubs}
+      />
     </div>
   );
 }

@@ -103,9 +103,9 @@ export default function ContactPage() {
                 {/* Contact Card */}
                 <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-xs space-y-6">
                   <div>
-                    <h3 className="text-xl sm:text-2xl font-bold text-[#0B3B24] tracking-tight">
+                    <h2 className="text-xl sm:text-2xl font-bold text-[#0B3B24] tracking-tight">
                       Get In Touch
-                    </h3>
+                    </h2>
                     <p className="text-xs text-stone-500 mt-1">
                       Reach our floral team directly by phone, WhatsApp, or email.
                     </p>

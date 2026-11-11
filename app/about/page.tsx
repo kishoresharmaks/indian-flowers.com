@@ -22,56 +22,21 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import JsonLd from '@/components/JsonLd';
 import { getSiteUrl } from '@/lib/siteUrl';
+import { buildMetadata, SITE_BRAND } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 
 export const dynamic = 'force-dynamic';
 
 export function generateMetadata(): Metadata {
   const siteUrl = getSiteUrl();
-  return {
-    title: 'About Us – The Indian Flowers | Bringing the Beauty of Indian Flowers to the USA',
+  return buildMetadata({
+    title: 'About Our Fresh Flower Delivery',
     description:
-      'Welcome to The Indian Flowers. We bring the authentic beauty and fragrance of fresh Indian wedding garlands (Maalai), fragrant jasmine strings (Malli Poo), and sacred pooja flowers to Indian families across the USA with temperature-controlled shipping.',
-    keywords: [
-      'The Indian Flowers',
-      'About The Indian Flowers',
-      'Indian flowers USA',
-      'Indian wedding garlands USA',
-      'fresh jasmine strings',
-      'Malli Poo USA',
-      'Mullai strings',
-      'pooja flowers USA',
-      'Jai Mala garlands',
-      'fresh Indian floral delivery',
-    ],
-    alternates: {
-      canonical: `${siteUrl}/about`,
-    },
-    openGraph: {
-      title: 'About Us – The Indian Flowers | Bringing the Beauty of Indian Flowers to the USA',
-      description:
-        'Authentic Indian wedding garlands, fresh jasmine strands (Malli Poo), and sacred pooja floral collections delivered fresh across the United States.',
-      url: `${siteUrl}/about`,
-      siteName: 'The Indian Flowers',
-      images: [
-        {
-          url: '/images/banners/hero-wedding-1920x650.jpg',
-          width: 1200,
-          height: 630,
-          alt: 'The Indian Flowers - Bringing the Beauty of Indian Flowers to the USA',
-        },
-      ],
-      locale: 'en_US',
-      type: 'website',
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: 'About Us – The Indian Flowers | Bringing the Beauty of Indian Flowers to the USA',
-      description:
-        'Authentic fresh Indian wedding garlands, jasmine strings, and sacred pooja flora delivered nationwide across the USA.',
-      images: ['/images/banners/hero-wedding-1920x650.jpg'],
-    },
-  };
+      'Discover Indian-Flowers.com. We deliver fresh Indian wedding garlands (Maalai), fragrant jasmine strings (Mallipoo), and sacred pooja flowers cold-chain across the USA.',
+    canonical: `${siteUrl}/about`,
+  });
 }
 
 function getAboutJsonLd(siteUrl: string) {
@@ -82,17 +47,17 @@ function getAboutJsonLd(siteUrl: string) {
         '@type': 'AboutPage',
         '@id': `${siteUrl}/about#webpage`,
         url: `${siteUrl}/about`,
-        name: 'About Us – The Indian Flowers | Bringing the Beauty of Indian Flowers to the USA',
+        name: `About ${SITE_BRAND}`,
         description:
-          'Welcome to The Indian Flowers. We bring the authentic beauty and fragrance of fresh Indian flowers to customers across the United States.',
+          'Welcome to Indian-Flowers.com. We bring the authentic beauty and fragrance of fresh Indian flowers to customers across the United States.',
         publisher: {
           '@type': 'Florist',
           '@id': `${siteUrl}/#organization`,
-          name: 'The Indian Flowers',
+          name: SITE_BRAND,
           url: siteUrl,
           telephone: '+1-909-379-3678',
           email: 'indianflowersorder@gmail.com',
-          priceRange: '$',
+          priceRange: '$$',
           address: {
             '@type': 'PostalAddress',
             streetAddress: '14922 Bobcat Lane',
@@ -250,21 +215,26 @@ const WHY_CHOOSE_US = [
   },
 ];
 
-export default function AboutPage() {
+export default async function AboutPage() {
   const siteUrl = getSiteUrl();
+  const [categoriesData, storeSettings] = await Promise.all([
+    getStorefrontCategories(),
+    getPublicStorefrontSettings(),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#FAF6F0]/60 text-[#111827] flex flex-col justify-between">
       {/* Schema.org Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(getAboutJsonLd(siteUrl)),
-        }}
-      />
+      <JsonLd data={getAboutJsonLd(siteUrl)} />
 
       {/* Global Header */}
-      <Header />
+      <Header
+        categories={categoriesData.mainCategories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
+      />
 
       <main className="flex-1">
         {/* 1. HERO SECTION & WELCOME */}
@@ -706,7 +676,13 @@ export default function AboutPage() {
       </main>
 
       {/* Global Storefront Footer */}
-      <Footer />
+      <Footer
+        categories={categoriesData.mainCategories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
+        deliveryModes={storeSettings?.deliveryModes}
+        pickupHubs={storeSettings?.pickupHubs}
+      />
     </div>
   );
 }

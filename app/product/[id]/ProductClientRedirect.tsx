@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Header from '@/components/Header';
+import Header, { HeaderCategoryItem } from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductDetail from '@/components/ProductDetail';
+import { PublicStorefrontSettings } from '@/lib/storefrontData';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
 import { openProductShareModal } from '@/components/ProductShareModal';
 import { Product, ProductVariant } from '@/components/ProductCard';
@@ -15,10 +16,14 @@ export default function ProductClientRedirect({
   id,
   initialProduct,
   initialRelatedProducts = [],
+  categories,
+  storeSettings,
 }: {
   id: string;
   initialProduct?: Product | null;
   initialRelatedProducts?: Product[];
+  categories?: HeaderCategoryItem[];
+  storeSettings?: PublicStorefrontSettings | null;
 }) {
   const router = useRouter();
   const [product, setProduct] = useState<Product | null>(initialProduct || null);
@@ -290,6 +295,11 @@ export default function ProductClientRedirect({
           onCartClick={handleOpenCart}
           onWishlistClick={handleOpenWishlist}
           onTrackClick={handleTrack}
+          categories={categories}
+          storeName={storeSettings?.siteName}
+          storeTagline={storeSettings?.tagline}
+          storePhone={storeSettings?.contactPhone}
+          storeEmail={storeSettings?.contactEmail}
         />
         <div className="flex-1 flex flex-col items-center justify-center py-24 space-y-4">
           <div className="w-10 h-10 border-3 border-[#0B3B24] border-t-transparent rounded-full animate-spin" />
@@ -297,7 +307,13 @@ export default function ProductClientRedirect({
             Preparing Fresh Floral Details...
           </p>
         </div>
-        <Footer />
+        <Footer
+          categories={categories}
+          contactPhone={storeSettings?.contactPhone}
+          contactEmail={storeSettings?.contactEmail}
+          deliveryModes={storeSettings?.deliveryModes}
+          pickupHubs={storeSettings?.pickupHubs}
+        />
       </div>
     );
   }
@@ -311,6 +327,11 @@ export default function ProductClientRedirect({
           onCartClick={handleOpenCart}
           onWishlistClick={handleOpenWishlist}
           onTrackClick={handleTrack}
+          categories={categories}
+          storeName={storeSettings?.siteName}
+          storeTagline={storeSettings?.tagline}
+          storePhone={storeSettings?.contactPhone}
+          storeEmail={storeSettings?.contactEmail}
         />
         <div className="flex-1 flex flex-col items-center justify-center space-y-5 p-8 text-center max-w-md mx-auto my-12">
           <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shadow-xs">
@@ -325,14 +346,20 @@ export default function ProductClientRedirect({
             </p>
           </div>
           <Link
-            href="/#products-section"
+            href="/shop"
             className="px-6 py-3 rounded-xl bg-[#0B3B24] hover:bg-[#134633] text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5"
           >
             <span>Explore All Fresh Flowers</span>
             <ChevronRight className="w-4 h-4" />
           </Link>
         </div>
-        <Footer />
+        <Footer
+          categories={categories}
+          contactPhone={storeSettings?.contactPhone}
+          contactEmail={storeSettings?.contactEmail}
+          deliveryModes={storeSettings?.deliveryModes}
+          pickupHubs={storeSettings?.pickupHubs}
+        />
       </div>
     );
   }
@@ -347,6 +374,11 @@ export default function ProductClientRedirect({
         onCartClick={handleOpenCart}
         onWishlistClick={handleOpenWishlist}
         onTrackClick={handleTrack}
+        categories={categories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
       />
       <main className="flex-1">
         <ProductDetail
@@ -361,7 +393,13 @@ export default function ProductClientRedirect({
           onRelatedProductClick={(prod) => router.push(`/product/${prod.slug || prod._id}`)}
         />
       </main>
-      <Footer />
+      <Footer
+        categories={categories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
+        deliveryModes={storeSettings?.deliveryModes}
+        pickupHubs={storeSettings?.pickupHubs}
+      />
     </div>
   );
 }

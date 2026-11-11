@@ -1,41 +1,18 @@
-import { preload } from 'react-dom';
-import connectToDatabase from '@/lib/db';
-import Banner from '@/models/Banner';
 import CustomerStoreClient from '@/components/home/CustomerStoreClient';
-import { HeroSlide } from '@/components/HeroSection';
+import { getStorefrontHomeData } from '@/lib/storefrontData';
 
 export const revalidate = 60;
 
 export default async function CustomerStorePage() {
-  let initialBanners: HeroSlide[] = [];
+  const { banners, categories, products, reviews, settings } = await getStorefrontHomeData();
 
-  try {
-    await connectToDatabase();
-    const banners = await Banner.find({ active: { $ne: false } })
-      .sort({ order: 1, createdAt: -1 })
-      .lean();
-
-    initialBanners = JSON.parse(JSON.stringify(banners));
-  } catch (error) {
-    console.error('[SSR] Failed to fetch banners for homepage SSR:', error);
-  }
-
-  const firstSlide = initialBanners[0];
-  const desktopImageUrl = firstSlide?.image || firstSlide?.bgImage || '/images/banners/b1.jpg';
+  const firstSlide = banners[0];
+  const desktopImageUrl = firstSlide?.image || firstSlide?.bgImage || '/images/banners/b1.webp';
   const mobileImageUrl = firstSlide?.mobileImage || desktopImageUrl;
-
-  if (mobileImageUrl) {
-    // @ts-ignore
-    preload(mobileImageUrl, { as: 'image', fetchPriority: 'high' });
-  }
-  if (desktopImageUrl && desktopImageUrl !== mobileImageUrl) {
-    // @ts-ignore
-    preload(desktopImageUrl, { as: 'image', fetchPriority: 'high' });
-  }
 
   return (
     <>
-      {/* High-priority preload for LCP Hero Banner to eliminate the 4,550ms discovery delay */}
+      {/* Media-scoped preload for LCP Hero Banner to eliminate discovery delay without duplicate asset downloads */}
       {mobileImageUrl && (
         <link
           rel="preload"
@@ -56,7 +33,13 @@ export default async function CustomerStorePage() {
           media="(min-width: 640px)"
         />
       )}
-      <CustomerStoreClient initialBanners={initialBanners} />
+      <CustomerStoreClient
+        initialBanners={banners}
+        initialCategories={categories}
+        initialProducts={products}
+        initialReviews={reviews}
+        initialSettings={settings}
+      />
     </>
   );
 }

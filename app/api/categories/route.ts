@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
+import { invalidateCategorySlugCache } from '@/lib/categoryResolver';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
@@ -80,6 +81,7 @@ export async function POST(request: NextRequest) {
       if (subcategories !== undefined) existing.subcategories = subcategories;
       if (slug) existing.slug = targetSlug;
       await existing.save();
+      invalidateCategorySlugCache();
       return NextResponse.json(
         { success: true, message: 'Category updated', data: existing },
         { status: 200 }
@@ -94,6 +96,7 @@ export async function POST(request: NextRequest) {
       showOnHome: showOnHome !== undefined ? Boolean(showOnHome) : false,
       subcategories: Array.isArray(subcategories) ? subcategories : [],
     });
+    invalidateCategorySlugCache();
     return NextResponse.json(
       { success: true, message: 'Category created successfully', data: category },
       { status: 201 }

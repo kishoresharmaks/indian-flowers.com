@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { cache } from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -18,11 +18,13 @@ import {
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import JsonLd from '@/components/JsonLd';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
-import Settings from '@/models/Settings';
 import { DEFAULT_BLOGS, IBlogPostItem } from '@/lib/defaultBlogs';
 import { getSiteUrl } from '@/lib/siteUrl';
+import { buildMetadata, SITE_BRAND } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 import PolicyContentRenderer from '@/components/policies/PolicyContentRenderer';
 
 export const dynamic = 'force-dynamic';
@@ -33,28 +35,37 @@ interface BlogPostPageProps {
   };
 }
 
+const getCachedArticleBySlug = cache(async (slug: string) => {
+  try {
+    await connectToDatabase();
+    let article: any = await Blog.findOne({ slug, isPublished: true }).lean();
+    if (!article) {
+      article = DEFAULT_BLOGS.find((b) => b.slug === slug) as any;
+    }
+    return article ? JSON.parse(JSON.stringify(article)) : null;
+  } catch (err) {
+    return DEFAULT_BLOGS.find((b) => b.slug === slug) || null;
+  }
+});
+
 async function getArticleAndRelated(slug: string) {
   try {
     await connectToDatabase();
-
-    // Increment views asynchronously on page view
-    const article = await Blog.findOneAndUpdate(
-      { slug, isPublished: true },
-      { $inc: { views: 1 } },
-      { new: true }
-    ).lean();
-
-    const [relatedPosts, storeSettings] = await Promise.all([
+    const [finalArticle, relatedPosts, storeSettings, categoriesData] = await Promise.all([
+      getCachedArticleBySlug(slug),
       Blog.find({ slug: { $ne: slug }, isPublished: true })
         .sort({ publishedAt: -1 })
         .limit(3)
         .lean(),
-      Settings.findOne().lean(),
+      getPublicStorefrontSettings(),
+      getStorefrontCategories(),
     ]);
 
-    let finalArticle = article;
-    if (!finalArticle) {
-      finalArticle = DEFAULT_BLOGS.find((b) => b.slug === slug) as any;
+    // Non-blocking view counter update kept off the SSR critical path
+    if (finalArticle?._id) {
+      void Blog.updateOne({ slug, isPublished: true }, { $inc: { views: 1 } }).catch((err) => {
+        console.warn('Non-blocking blog view increment failed:', err);
+      });
     }
 
     let finalRelated = relatedPosts;
@@ -63,9 +74,10 @@ async function getArticleAndRelated(slug: string) {
     }
 
     return {
-      article: finalArticle ? JSON.parse(JSON.stringify(finalArticle)) : null,
+      article: finalArticle,
       relatedPosts: finalRelated ? JSON.parse(JSON.stringify(finalRelated)) : [],
-      storeSettings: storeSettings ? JSON.parse(JSON.stringify(storeSettings)) : null,
+      storeSettings,
+      categories: categoriesData.mainCategories,
     };
   } catch (err) {
     console.error('Failed to load blog article:', err);
@@ -75,6 +87,7 @@ async function getArticleAndRelated(slug: string) {
       article: fallback || null,
       relatedPosts: related,
       storeSettings: null,
+      categories: [],
     };
   }
 }
@@ -86,73 +99,53 @@ export async function generateMetadata({
   const siteUrl = getSiteUrl();
 
   try {
-    await connectToDatabase();
-    let blog = await Blog.findOne({ slug }).lean();
-    if (!blog) {
-      blog = DEFAULT_BLOGS.find((b) => b.slug === slug) as any;
-    }
+    const blog = await getCachedArticleBySlug(slug);
 
     if (!blog) {
-      return {
-        title: 'Article Not Found | Indian-Flowers.com',
+      return buildMetadata({
+        title: 'Article Not Found',
         description: 'The requested floral guide or care article could not be located.',
-      };
+        noindex: true,
+        follow: false,
+      });
     }
 
-    const title = blog.seo?.metaTitle || `${blog.title} | Indian-Flowers.com`;
+    const rawTitle = blog.seo?.metaTitle || blog.title;
     const description = blog.seo?.metaDescription || blog.excerpt;
     const canonical = blog.seo?.canonicalUrl || `${siteUrl}/blog/${blog.slug}`;
     const ogImage = blog.seo?.ogImage || blog.image;
-    const fullOgImage = ogImage.startsWith('http') ? ogImage : `${siteUrl}${ogImage}`;
+    const fullOgImage = ogImage
+      ? ogImage.startsWith('http')
+        ? ogImage
+        : `${siteUrl}${ogImage.startsWith('/') ? '' : '/'}${ogImage}`
+      : undefined;
 
-    return {
-      title,
+    return buildMetadata({
+      title: rawTitle,
       description,
-      alternates: {
-        canonical,
-      },
-      robots: {
-        index: !blog.seo?.noIndex,
-        follow: !blog.seo?.noIndex,
-      },
-      openGraph: {
-        title,
-        description,
-        url: canonical,
-        siteName: 'Indian-Flowers.com',
-        images: [
-          {
-            url: fullOgImage,
-            width: 1200,
-            height: 630,
-            alt: blog.imageAlt || blog.title,
-          },
-        ],
-        type: 'article',
-        publishedTime: blog.publishedAt ? new Date(blog.publishedAt).toISOString() : undefined,
-        modifiedTime: blog.updatedAt ? new Date(blog.updatedAt).toISOString() : undefined,
-        authors: [blog.author || 'Indian Flowers Editorial Team'],
-        tags: blog.tags || [],
-        locale: 'en_US',
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title,
-        description,
-        images: [fullOgImage],
-      },
-    };
+      canonical,
+      image: fullOgImage ? { url: fullOgImage, alt: blog.imageAlt || blog.title } : undefined,
+      noindex: Boolean(blog.seo?.noIndex),
+      follow: !blog.seo?.noIndex,
+      openGraphType: 'article',
+      publishedTime: blog.publishedAt
+        ? new Date(blog.publishedAt).toISOString()
+        : blog.createdAt
+        ? new Date(blog.createdAt).toISOString()
+        : undefined,
+      modifiedTime: blog.updatedAt ? new Date(blog.updatedAt).toISOString() : undefined,
+    });
   } catch (error) {
-    return {
-      title: 'Floral Blog & Cultural Guides | Indian-Flowers.com',
+    return buildMetadata({
+      title: 'Floral Blog & Care Guides',
       description: 'Explore Indian floral guides, wedding traditions, and pooja flower care.',
-    };
+    });
   }
 }
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = params;
-  const { article, relatedPosts, storeSettings } = await getArticleAndRelated(slug);
+  const { article, relatedPosts, storeSettings, categories } = await getArticleAndRelated(slug);
   const siteUrl = getSiteUrl();
 
   if (!article) {
@@ -182,7 +175,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     },
     publisher: {
       '@type': 'Organization',
-      name: 'Indian Flowers',
+      name: SITE_BRAND,
       url: siteUrl,
       logo: {
         '@type': 'ImageObject',
@@ -225,16 +218,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] font-sans text-stone-800">
       {/* Structured Data Scripts */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(blogPostingSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
+      <JsonLd data={blogPostingSchema} />
+      <JsonLd data={breadcrumbSchema} />
 
-      <Header />
+      <Header
+        categories={categories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
+      />
 
       <main className="flex-1">
         {/* BREADCRUMB & BACK NAVIGATION */}
@@ -295,11 +288,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 <span>&bull;</span>
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-stone-400" />
-                  {new Date(article.publishedAt).toLocaleDateString('en-US', {
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
+                  <time dateTime={new Date(article.publishedAt ?? article.createdAt ?? Date.now()).toISOString()}>
+                    {new Date(article.publishedAt ?? article.createdAt ?? Date.now()).toLocaleDateString('en-US', {
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </time>
                 </span>
                 <span>&bull;</span>
                 <span className="flex items-center gap-1">
@@ -356,9 +351,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center justify-center sm:justify-start gap-1">
                 <Sparkles className="w-3.5 h-3.5" /> Authentic US Delivery
               </span>
-              <h3 className="text-xl font-bold tracking-tight">
+              <h2 className="text-xl font-bold tracking-tight">
                 Order Fresh Indian Flowers for Your Upcoming Ceremony
-              </h3>
+              </h2>
               <p className="text-xs text-emerald-100/90 leading-relaxed max-w-xl">
                 Handcrafted wedding garlands, South Indian Mallipoo strings, and sacred puja leaves delivered cold-chain fresh across the United States.
               </p>
@@ -375,9 +370,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           {relatedPosts.length > 0 && (
             <section className="pt-8 space-y-6">
               <div className="flex items-center justify-between">
-                <h3 className="text-xl font-extrabold text-[#0B3B24] tracking-tight">
+                <h2 className="text-xl font-extrabold text-[#0B3B24] tracking-tight">
                   Related Guides & Traditions
-                </h3>
+                </h2>
                 <Link
                   href="/blog"
                   className="text-xs font-bold text-[#0B3B24] hover:text-[#C85A78] transition-colors"
@@ -404,9 +399,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                       </div>
                     </div>
                     <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
-                      <h4 className="text-xs font-bold text-stone-900 group-hover:text-[#0B3B24] transition-colors line-clamp-2 leading-snug">
+                      <h3 className="text-xs font-bold text-stone-900 group-hover:text-[#0B3B24] transition-colors line-clamp-2 leading-snug">
                         {rel.title}
-                      </h4>
+                      </h3>
                       <div className="text-[11px] text-stone-400 flex items-center justify-between">
                         <span>{rel.readTime || '4 min read'}</span>
                         <span className="font-bold text-[#0B3B24] group-hover:translate-x-0.5 transition-transform">
@@ -423,6 +418,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       </main>
 
       <Footer
+        categories={categories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
         deliveryModes={storeSettings?.deliveryModes}
         pickupHubs={storeSettings?.pickupHubs}
       />

@@ -36,6 +36,13 @@ export async function DELETE(
       );
     }
 
+    invalidateCategorySlugCache();
+    if (deleted.slug) {
+      revalidatePath(`/product-category/${deleted.slug}`);
+    }
+    revalidatePath('/');
+    revalidatePath('/shop');
+
     return NextResponse.json({
       success: true,
       message: 'Category deleted successfully',

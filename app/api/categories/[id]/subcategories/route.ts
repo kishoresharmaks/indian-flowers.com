@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
 import Product from '@/models/Product';
+import { invalidateCategorySlugCache } from '@/lib/categoryResolver';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
 export const dynamic = 'force-dynamic';
@@ -85,6 +86,7 @@ export async function POST(
     }
 
     await category.save();
+    invalidateCategorySlugCache();
 
     return NextResponse.json({
       success: true,
@@ -226,6 +228,8 @@ export async function PUT(
         }
       );
 
+      invalidateCategorySlugCache();
+
       return NextResponse.json({
         success: true,
         message: `Subcategory "${newName}" moved to "${targetCategory.name}" (${updateResult.modifiedCount} products updated)`,
@@ -279,6 +283,8 @@ export async function PUT(
       );
     }
 
+    invalidateCategorySlugCache();
+
     return NextResponse.json({
       success: true,
       message: 'Subcategory updated successfully',
@@ -326,6 +332,7 @@ export async function DELETE(
         return true;
       });
       await category.save();
+      invalidateCategorySlugCache();
     }
 
     return NextResponse.json({

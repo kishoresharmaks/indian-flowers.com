@@ -4,7 +4,12 @@ import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
-import { normalizeCategoryAssignments, validateCategoryCap, sanitizeCategorySlug } from '@/lib/categoryHelpers';
+import { validateCategoryCap, sanitizeCategorySlug } from '@/lib/categoryHelpers';
+import {
+  findDisallowedMarketTerm,
+  resolveProductCategoryWrite,
+  sanitizeStorefrontCopy,
+} from '@/lib/productWriteGuards';
 import { captureServerEvent } from '@/lib/telemetry';
 import { isAuthenticatedAdmin, unauthenticatedResponse } from '@/lib/authCheck';
 
@@ -177,6 +182,48 @@ export async function PUT(
     const { id } = params;
     const body = await request.json();
 
+    if (typeof body.name === 'string') {
+      body.name = sanitizeStorefrontCopy(body.name);
+      if (!body.name) {
+        return NextResponse.json(
+          { success: false, message: 'Product name cannot be empty' },
+          { status: 400 }
+        );
+      }
+    }
+    if (typeof body.description === 'string') {
+      body.description = sanitizeStorefrontCopy(body.description, { preserveHtml: true });
+    }
+    if (typeof body.descriptionHtml === 'string') {
+      body.descriptionHtml = sanitizeStorefrontCopy(body.descriptionHtml, { preserveHtml: true });
+    }
+    if (typeof body.shortDescription === 'string') {
+      body.shortDescription = sanitizeStorefrontCopy(body.shortDescription);
+    }
+    if (Array.isArray(body.variants)) {
+      body.variants = body.variants.map((v: any) => ({
+        ...v,
+        ...(typeof v?.name === 'string' ? { name: sanitizeStorefrontCopy(v.name) } : {}),
+      }));
+    }
+
+    const disallowedTerm = findDisallowedMarketTerm([
+      body.name,
+      body.description,
+      body.descriptionHtml,
+      body.shortDescription,
+      ...(Array.isArray(body.variants) ? body.variants.map((v: any) => v?.name) : []),
+    ]);
+    if (disallowedTerm) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Customer-facing product copy must use USD ($) for US delivery and cannot contain "${disallowedTerm}".`,
+        },
+        { status: 400 }
+      );
+    }
+
     if (body.mrp && body.price) {
       body.discount = Math.round(((body.mrp - body.price) / body.mrp) * 100);
     }
@@ -294,16 +341,36 @@ export async function PUT(
       }
 
       if (effectiveCat) {
-        const normalized = normalizeCategoryAssignments(
-          effectiveCat,
-          rawCategories,
-          effectiveCatSlug,
-          effectiveSubSlug
+        const taxonomyChanged =
+          (body.category !== undefined && body.category !== (current as any).category) ||
+          (body.categorySlug !== undefined && body.categorySlug !== (current as any).categorySlug);
+        const strictCatalogMatch = Boolean(
+          taxonomyChanged || body.categories !== undefined || body.subcategory !== undefined
         );
-        body.category = normalized.primaryCategory;
-        body.categorySlug = normalized.primarySlug;
-        body.parentCategorySlug = normalized.primarySlug;
-        body.categories = normalized.categories;
+
+        const resolvedTaxonomy = await resolveProductCategoryWrite({
+          category: effectiveCat,
+          categorySlug: effectiveCatSlug,
+          subcategory: body.subcategory !== undefined ? body.subcategory : (current as any).subcategory,
+          secondaryCategories: Array.isArray(rawCategories) ? rawCategories : [],
+          strictCatalogMatch,
+        });
+
+        if (!resolvedTaxonomy.valid) {
+          return NextResponse.json(
+            { success: false, message: resolvedTaxonomy.error || 'Invalid product category assignment' },
+            { status: 400 }
+          );
+        }
+
+        body.category = resolvedTaxonomy.primaryCategory;
+        body.categorySlug = resolvedTaxonomy.primarySlug;
+        body.parentCategorySlug = resolvedTaxonomy.primarySlug;
+        body.categories = resolvedTaxonomy.categories;
+        if (body.subcategory !== undefined && resolvedTaxonomy.subcategorySlug) {
+          body.subcategory = resolvedTaxonomy.subcategory;
+          body.subcategorySlug = resolvedTaxonomy.subcategorySlug;
+        }
       }
     }
 

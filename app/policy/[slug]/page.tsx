@@ -10,7 +10,10 @@ import PrintPolicyButton from '@/components/policies/PrintPolicyButton';
 import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import BrandLogo from '@/components/BrandLogo';
+import JsonLd from '@/components/JsonLd';
 import { getSiteUrl } from '@/lib/siteUrl';
+import { buildMetadata, SITE_BRAND } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 import {
   ShieldCheck,
   Lock,
@@ -55,42 +58,23 @@ export async function generateMetadata({ params }: PolicyPageProps): Promise<Met
   const siteUrl = getSiteUrl();
   const policy = await getPolicy(params.slug);
   if (!policy) {
-    return {
-      title: 'Policy Not Found | Indian-Flowers.com',
-      robots: { index: false, follow: true },
-    };
+    return buildMetadata({
+      title: 'Policy Not Found',
+      description: 'The requested storefront policy could not be found.',
+      noindex: true,
+      follow: true,
+    });
   }
 
-  const title = `${policy.title} | Indian-Flowers.com USA`;
-  const description =
-    policy.metaDescription ||
-    policy.subtitle ||
-    `Official ${policy.title} for Indian-Flowers.com US storefront.`;
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: `${siteUrl}/policy/${params.slug}`,
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/policy/${params.slug}`,
-      siteName: 'Indian-Flowers.com',
-      locale: 'en_US',
-      type: 'article',
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
-    robots: {
-      index: true,
-      follow: true,
-    },
-  };
+  return buildMetadata({
+    title: policy.title,
+    description:
+      policy.metaDescription ||
+      policy.subtitle ||
+      `Official ${policy.title} for ${SITE_BRAND} US storefront.`,
+    canonical: `${siteUrl}/policy/${params.slug}`,
+    openGraphType: 'article',
+  });
 }
 
 const POLICY_NAV = [
@@ -104,7 +88,11 @@ const POLICY_NAV = [
 
 export default async function PolicyPage({ params }: PolicyPageProps) {
   const siteUrl = getSiteUrl();
-  const policy = await getPolicy(params.slug);
+  const [policy, categoriesData, storeSettings] = await Promise.all([
+    getPolicy(params.slug),
+    getStorefrontCategories(),
+    getPublicStorefrontSettings(),
+  ]);
 
   if (!policy) {
     notFound();
@@ -162,14 +150,15 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
 
   return (
     <div className="min-h-screen bg-[#FAF6F0]/60 text-stone-900 font-sans flex flex-col justify-between pb-16 md:pb-0">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(policyJsonLd),
-        }}
-      />
+      <JsonLd data={policyJsonLd} />
       {/* Storefront Header */}
-      <Header />
+      <Header
+        categories={categoriesData.mainCategories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
+      />
 
       {/* 2. BREADCRUMBS & HERO SECTION */}
       <div className="bg-gradient-to-b from-white to-[#F4F8F4]/50 border-b border-stone-200/80">
@@ -228,9 +217,9 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
           <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-28">
             <div className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                   Store Policies &amp; Compliance
-                </h3>
+                </p>
                 <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                   US Standards
                 </span>
@@ -279,9 +268,9 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
 
             {/* Quick Customer Support Box */}
             <div className="bg-[#FAF6F0] rounded-2xl border border-[#0B3B24]/15 p-5 space-y-3.5 shadow-2xs">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B3B24]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#0B3B24]">
                 Customer Support Concierge
-              </h4>
+              </p>
               <p className="text-xs text-stone-600 leading-relaxed font-normal">
                 Have questions about custom floral muhurthams, FedEx morning cold-chain delivery, or policy terms?
               </p>
@@ -342,8 +331,11 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
 
       {/* 4. UNIFIED BRAND FOOTER */}
       <Footer
-        contactPhone="+1 (909) 379-3678"
-        contactEmail="indianflowersorder@gmail.com"
+        categories={categoriesData.mainCategories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
+        deliveryModes={storeSettings?.deliveryModes}
+        pickupHubs={storeSettings?.pickupHubs}
       />
     </div>
   );

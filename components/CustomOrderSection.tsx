@@ -183,7 +183,7 @@ export default function CustomOrderSection() {
                 <Truck className="w-5 h-5 text-emerald-200" />
               </div>
               <div>
-                <h4 className="text-xs sm:text-sm font-semibold">Priority Event Delivery Across USA</h4>
+                <p className="text-xs sm:text-sm font-semibold">Priority Event Delivery Across USA</p>
                 <p className="text-[11px] text-emerald-100 font-normal mt-0.5">
                   Overnight cold-chain dispatch to California, New York, Texas, New Jersey, and all 50 states.
                 </p>

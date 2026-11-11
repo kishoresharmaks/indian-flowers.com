@@ -1,12 +1,16 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { redirect, notFound } from 'next/navigation';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
+import JsonLd from '@/components/JsonLd';
 import ProductClientRedirect from './ProductClientRedirect';
 import { formatCurrency } from '@/lib/currency';
 import { getSiteUrl } from '@/lib/siteUrl';
 import { stripHtmlTags } from '@/lib/htmlUtils';
+import { buildMetadata, DEFAULT_OG_IMAGE, SITE_BRAND } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 
 interface Props {
   params: { id: string };
@@ -14,38 +18,44 @@ interface Props {
 
 export const dynamic = 'force-dynamic';
 
+const getCachedProductByParam = cache(async (rawId: string) => {
+  await connectToDatabase();
+  const cleanId = (rawId || '').trim();
+  if (!cleanId) return null;
+
+  let product: any = await Product.findOne({ slug: cleanId.toLowerCase() }).lean();
+
+  if (!product && mongoose.isValidObjectId(cleanId)) {
+    product = await Product.findById(cleanId).lean();
+  }
+
+  if (!product) {
+    const escaped = cleanId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapedSpaces = cleanId.replace(/-/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    product = await Product.findOne({
+      $or: [
+        { name: new RegExp(`^${escapedSpaces}$`, 'i') },
+        { name: new RegExp(`^${escaped}$`, 'i') },
+      ],
+    }).lean();
+  }
+
+  return product;
+});
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const siteUrl = getSiteUrl();
-  const fallbackImage = `${siteUrl}/images/banners/hero-wedding-1920x650.jpg`;
   try {
-    await connectToDatabase();
-    let product: any = null;
     const cleanId = (params.id || '').trim();
-
-    // 1. Slug Lookup First (Preferred SEO URL)
-    product = await Product.findOne({ slug: cleanId.toLowerCase() }).lean();
-
-    // 2. ObjectId Lookup Fallback
-    if (!product && mongoose.isValidObjectId(cleanId)) {
-      product = await Product.findById(cleanId).lean();
-    }
-
-    // 3. Name or Hyphenated Regex Fallback
-    if (!product) {
-      product = await Product.findOne({
-        $or: [
-          { name: new RegExp(`^${cleanId.replace(/-/g, ' ')}$`, 'i') },
-          { name: new RegExp(`^${cleanId}$`, 'i') },
-        ],
-      }).lean();
-    }
+    const product = await getCachedProductByParam(cleanId);
 
     if (!product || product.isActive === false) {
-      return {
+      return buildMetadata({
         title: 'Product Not Found',
         description: 'The requested Indian flower product is unavailable or moved.',
-        robots: { index: false, follow: false },
-      };
+        noindex: true,
+        follow: false,
+      });
     }
 
     const isCustomOrder = !product.price || product.price <= 0 || !product.mrp || product.mrp <= 0;
@@ -55,108 +65,58 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         ? ` (MRP: ${formatCurrency(product.mrp)})`
         : '';
 
-    const title = `${product.name} — ${priceText} | Indian-Flowers.com`;
     const description = isCustomOrder
       ? `Order fresh handcrafted ${product.name} online (Price on Request). Authentic fresh Indian flowers & handcrafted temple garlands delivered across USA.`
       : `Order fresh ${product.name} online for ${priceText}${mrpText}. Authentic fresh Indian flowers & handcrafted temple garlands delivered across USA.`;
+
     const productImageUrl = product.image
       ? product.image.startsWith('http')
         ? product.image
         : `${siteUrl}${product.image.startsWith('/') ? '' : '/'}${product.image}`
-      : fallbackImage;
+      : undefined;
 
     const canonicalSlug = product.slug || cleanId;
-    const imageExtension = (productImageUrl.split('?')[0].split('.').pop() || '').toLowerCase();
-    const imageMimeType =
-      imageExtension === 'png'
-        ? 'image/png'
-        : imageExtension === 'webp'
-        ? 'image/webp'
-        : 'image/jpeg';
 
-    return {
-      title,
+    return buildMetadata({
+      title: product.name,
       description,
-      keywords: [
-        product.name,
-        product.category || 'Fresh Indian Flowers',
-        'Indian Flowers USA',
-        'Handcrafted Garlands',
-        'Fresh Jasmine Delivery USA',
-        'Temple Flowers',
-        'Pooja Essentials',
-      ],
-      alternates: {
-        canonical: `${siteUrl}/product/${canonicalSlug}`,
-      },
-      openGraph: {
-        title: `${product.name} — ${priceText} | Indian-Flowers.com`,
-        description,
-        url: `${siteUrl}/product/${canonicalSlug}`,
-        siteName: 'Indian-Flowers.com',
-        images: [
-          {
-            url: productImageUrl,
-            secureUrl: productImageUrl,
-            width: 800,
-            height: 800,
+      canonical: `${siteUrl}/product/${canonicalSlug}`,
+      image: productImageUrl
+        ? { url: productImageUrl, alt: `${product.name} — ${priceText}` }
+        : {
+            ...DEFAULT_OG_IMAGE,
+            url: `${siteUrl}${DEFAULT_OG_IMAGE.url}`,
             alt: `${product.name} — ${priceText}`,
-            type: imageMimeType,
           },
-        ],
-        locale: 'en_US',
-        // Note: Next.js OpenGraph type does not support 'product' — 'website' is correct
-        // here. The Product structured data (JSON-LD below) carries the product signals.
-        type: 'website',
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title: `${product.name} — ${priceText} | Indian-Flowers.com`,
-        description,
-        images: [productImageUrl],
-      },
-      robots: {
-        index: true,
-        follow: true,
-      },
-    };
+    });
   } catch (error) {
-    return {
-      title: 'Indian Flowers & Garlands — Indian-Flowers.com',
-    };
+    return buildMetadata({
+      title: 'Fresh Indian Flowers & Garlands',
+      description: 'Shop authentic fresh Indian flowers, wedding garlands, jasmine strings, and pooja essentials delivered across the United States.',
+    });
   }
 }
 
 export default async function ProductPage({ params }: Props) {
   const siteUrl = getSiteUrl();
-  const fallbackImage = `${siteUrl}/images/banners/hero-wedding-1920x650.jpg`;
+  const fallbackImage = `${siteUrl}${DEFAULT_OG_IMAGE.url}`;
   let productJsonLd: any = null;
   let breadcrumbJsonLd: any = null;
   let serverProduct: any = null;
   let serverRelatedProducts: any[] = [];
+  let storeCategories: any[] = [];
+  let storeSettings: any = null;
 
   try {
-    await connectToDatabase();
-    let product: any = null;
+    const [cleanIdCategories, loadedSettings] = await Promise.all([
+      getStorefrontCategories(),
+      getPublicStorefrontSettings(),
+    ]);
+    storeCategories = cleanIdCategories.mainCategories;
+    storeSettings = loadedSettings;
+
     const cleanId = (params.id || '').trim();
-
-    // 1. Slug Lookup First
-    product = await Product.findOne({ slug: cleanId.toLowerCase() }).lean();
-
-    // 2. ObjectId Lookup
-    if (!product && mongoose.isValidObjectId(cleanId)) {
-      product = await Product.findById(cleanId).lean();
-    }
-
-    // 3. Name Regex Fallback
-    if (!product) {
-      product = await Product.findOne({
-        $or: [
-          { name: new RegExp(`^${cleanId.replace(/-/g, ' ')}$`, 'i') },
-          { name: new RegExp(`^${cleanId}$`, 'i') },
-        ],
-      }).lean();
-    }
+    let product: any = await getCachedProductByParam(cleanId);
 
     if (product && product.isActive === false) {
       product = null;
@@ -208,11 +168,115 @@ export default async function ProductPage({ params }: Props) {
           : `${siteUrl}${product.image.startsWith('/') ? '' : '/'}${product.image}`
         : fallbackImage;
 
-      const isOutOfStock = product.quantity !== undefined && product.quantity <= 0;
       const canonicalProductUrl = `${siteUrl}/product/${product.slug || product._id}`;
       const categoryUrl = product.categorySlug
         ? `${siteUrl}/product-category/${product.categorySlug}`
         : `${siteUrl}/shop`;
+
+      const priceValidUntil = `${new Date().getFullYear()}-12-31`;
+      const shippingDetails = {
+        '@type': 'OfferShippingDetails',
+        shippingRate: {
+          '@type': 'MonetaryAmount',
+          value: '48.00',
+          currency: 'USD',
+        },
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'US',
+        },
+        deliveryTime: {
+          '@type': 'ShippingDeliveryTime',
+          handlingTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 0,
+            maxValue: 1,
+            unitCode: 'd',
+          },
+          transitTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 1,
+            maxValue: 2,
+            unitCode: 'd',
+          },
+        },
+      };
+      const hasMerchantReturnPolicy = {
+        '@type': 'MerchantReturnPolicy',
+        applicableCountry: 'US',
+        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+        merchantReturnDays: 2,
+        returnMethod: 'https://schema.org/ReturnByMail',
+        returnFees: 'https://schema.org/FreeReturn',
+        url: `${siteUrl}/policy/refund-policy`,
+      };
+
+      const validVariants = (Array.isArray(product.variants) ? product.variants : []).filter(
+        (v: any) => Number(v?.price) > 0 && Number(v?.mrp) > 0
+      );
+      const hasBasePrice = Number(product.price) > 0 && Number(product.mrp) > 0;
+
+      let offersSchema: any = undefined;
+      if (validVariants.length >= 2) {
+        const prices = validVariants.map((v: any) => Number(v.price));
+        const anyInStock = validVariants.some(
+          (v: any) => v.quantity === undefined || Number(v.quantity) > 0
+        );
+        offersSchema = {
+          '@type': 'AggregateOffer',
+          url: canonicalProductUrl,
+          priceCurrency: 'USD',
+          lowPrice: Math.min(...prices).toFixed(2),
+          highPrice: Math.max(...prices).toFixed(2),
+          offerCount: validVariants.length,
+          availability: anyInStock
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          priceValidUntil,
+          offers: validVariants.map((v: any) => ({
+            '@type': 'Offer',
+            name: v.name,
+            url: canonicalProductUrl,
+            priceCurrency: 'USD',
+            price: Number(v.price).toFixed(2),
+            priceValidUntil,
+            itemCondition: 'https://schema.org/NewCondition',
+            availability:
+              v.quantity !== undefined && Number(v.quantity) <= 0
+                ? 'https://schema.org/OutOfStock'
+                : 'https://schema.org/InStock',
+            seller: {
+              '@type': 'Organization',
+              name: SITE_BRAND,
+            },
+            shippingDetails,
+            hasMerchantReturnPolicy,
+          })),
+        };
+      } else if (validVariants.length === 1 || hasBasePrice) {
+        const single = validVariants[0];
+        const unitPrice = Number(single ? single.price : product.price);
+        const stockQty = single ? single.quantity : product.quantity;
+        const isOutOfStock = stockQty !== undefined && Number(stockQty) <= 0;
+
+        offersSchema = {
+          '@type': 'Offer',
+          url: canonicalProductUrl,
+          priceCurrency: 'USD',
+          price: unitPrice.toFixed(2),
+          priceValidUntil,
+          itemCondition: 'https://schema.org/NewCondition',
+          availability: isOutOfStock
+            ? 'https://schema.org/OutOfStock'
+            : 'https://schema.org/InStock',
+          seller: {
+            '@type': 'Organization',
+            name: SITE_BRAND,
+          },
+          shippingDetails,
+          hasMerchantReturnPolicy,
+        };
+      }
 
       productJsonLd = {
         '@context': 'https://schema.org',
@@ -226,66 +290,10 @@ export default async function ProductPage({ params }: Props) {
         mpn: String(product.wpId || product._id),
         brand: {
           '@type': 'Brand',
-          name: 'Indian-Flowers.com',
+          name: SITE_BRAND,
         },
         category: product.category || 'Fresh Indian Flowers',
-        offers: {
-          '@type': 'Offer',
-          url: canonicalProductUrl,
-          priceCurrency: 'USD',
-          price: Number(product.price || 0).toFixed(2),
-          // Issue #19: Use a stable end-of-year date rather than Date.now()+60d.
-          // A rolling date changes on every SSR render, making structured data
-          // validation inconsistent. Update this once per year (or quarterly).
-          priceValidUntil: (() => {
-            const now = new Date();
-            return `${now.getFullYear()}-12-31`;
-          })(),
-          itemCondition: 'https://schema.org/NewCondition',
-          availability: isOutOfStock
-            ? 'https://schema.org/OutOfStock'
-            : 'https://schema.org/InStock',
-          seller: {
-            '@type': 'Organization',
-            name: 'Indian-Flowers.com',
-          },
-          shippingDetails: {
-            '@type': 'OfferShippingDetails',
-            shippingRate: {
-              '@type': 'MonetaryAmount',
-              value: '0.00',
-              currency: 'USD',
-            },
-            shippingDestination: {
-              '@type': 'DefinedRegion',
-              addressCountry: 'US',
-            },
-            deliveryTime: {
-              '@type': 'ShippingDeliveryTime',
-              handlingTime: {
-                '@type': 'QuantitativeValue',
-                minValue: 0,
-                maxValue: 1,
-                unitCode: 'd',
-              },
-              transitTime: {
-                '@type': 'QuantitativeValue',
-                minValue: 1,
-                maxValue: 2,
-                unitCode: 'd',
-              },
-            },
-          },
-          hasMerchantReturnPolicy: {
-            '@type': 'MerchantReturnPolicy',
-            applicableCountry: 'US',
-            returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-            merchantReturnDays: 2,
-            returnMethod: 'https://schema.org/ReturnByMail',
-            returnFees: 'https://schema.org/FreeReturn',
-            url: `${siteUrl}/policy/return-policy`,
-          },
-        },
+        ...(offersSchema ? { offers: offersSchema } : {}),
       };
 
       breadcrumbJsonLd = {
@@ -322,22 +330,14 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-      {productJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
-        />
-      )}
-      {breadcrumbJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-        />
-      )}
+      {productJsonLd && <JsonLd data={productJsonLd} />}
+      {breadcrumbJsonLd && <JsonLd data={breadcrumbJsonLd} />}
       <ProductClientRedirect
         id={params.id}
         initialProduct={serverProduct}
         initialRelatedProducts={serverRelatedProducts}
+        categories={storeCategories}
+        storeSettings={storeSettings}
       />
     </>
   );

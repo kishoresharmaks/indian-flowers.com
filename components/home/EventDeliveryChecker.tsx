@@ -127,9 +127,9 @@ export default function EventDeliveryChecker({ onCheckSuccess }: EventDeliveryCh
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <h3 className="text-[13px] sm:text-[15px] font-bold text-[#0B3B24] tracking-[-0.015em]">
+                  <p className="text-[13px] sm:text-[15px] font-bold text-[#0B3B24] tracking-[-0.015em]">
                     Check Delivery for Your Event Date
-                  </h3>
+                  </p>
                   <div className="inline-flex items-center gap-1.5">
                     <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-emerald-100/70 text-emerald-900 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase border border-emerald-200/50 whitespace-nowrap">
                       🌿 USA Cold-Chain
@@ -243,9 +243,9 @@ export default function EventDeliveryChecker({ onCheckSuccess }: EventDeliveryCh
               <div className="flex items-start gap-2.5 min-w-0">
                 <AlertCircle className="w-4.5 h-4.5 text-amber-700 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
-                  <h4 className="text-xs sm:text-[13px] font-bold text-amber-900">
+                  <p className="text-xs sm:text-[13px] font-bold text-amber-900">
                     Urgent Order Notice (Within 10-Day Cooling Window)
-                  </h4>
+                  </p>
                   <p className="text-[11px] sm:text-[12px] text-amber-800 leading-relaxed">
                     {eventDate ? (
                       <>

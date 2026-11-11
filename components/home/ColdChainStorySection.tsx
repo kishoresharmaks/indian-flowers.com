@@ -116,7 +116,7 @@ export default function ColdChainStorySection() {
               <Award className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-stone-900 leading-tight">100% US Dollar ($) Pricing</h4>
+              <p className="text-xs font-bold text-stone-900 leading-tight">100% US Dollar ($) Pricing</p>
               <p className="text-[10.5px] text-stone-500 font-normal">No hidden international fees or exchange surprises</p>
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function ColdChainStorySection() {
               <Truck className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-stone-900 leading-tight">FedEx Priority &amp; Southwest Cargo</h4>
+              <p className="text-xs font-bold text-stone-900 leading-tight">FedEx Priority &amp; Southwest Cargo</p>
               <p className="text-[10.5px] text-stone-500 font-normal">Nationwide cold-gel delivery direct to your address</p>
             </div>
           </div>
@@ -140,7 +140,7 @@ export default function ColdChainStorySection() {
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-stone-900 leading-tight">100% Fresh Arrival Guarantee</h4>
+              <p className="text-xs font-bold text-stone-900 leading-tight">100% Fresh Arrival Guarantee</p>
               <p className="text-[10.5px] text-stone-500 font-normal">Full replacement or immediate refund assurance</p>
             </div>
           </div>

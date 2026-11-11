@@ -3,12 +3,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Header from '@/components/Header';
+import Header, { HeaderCategoryItem } from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
-import { ChevronRight, ArrowUpDown, Sparkles, ShoppingBag } from 'lucide-react';
+import { PublicStorefrontSettings } from '@/lib/storefrontData';
+import { ChevronLeft, ChevronRight, ArrowUpDown, Sparkles, ShoppingBag } from 'lucide-react';
 
 export interface SubcategoryItemWithCount {
   name: string;
@@ -22,9 +23,10 @@ interface Props {
   categoryName: string;
   categoryDescription?: string;
   initialProducts: Product[];
-  initialNextCursor?: string | null;
-  initialHasMore?: boolean;
+  initialPage?: number;
+  initialTotalPages?: number;
   initialTotalCount?: number;
+  initialSort?: 'featured' | 'price-asc' | 'price-desc' | 'name';
   isSubcategory?: boolean;
   subcategoryName?: string;
   currentSlug?: string;
@@ -34,6 +36,8 @@ interface Props {
     totalCount?: number;
   };
   subcategories?: SubcategoryItemWithCount[];
+  categories?: HeaderCategoryItem[];
+  storeSettings?: PublicStorefrontSettings | null;
 }
 
 export default function CategoryClientPage({
@@ -41,25 +45,34 @@ export default function CategoryClientPage({
   categoryName,
   categoryDescription,
   initialProducts = [],
-  initialNextCursor = null,
-  initialHasMore = false,
+  initialPage = 1,
+  initialTotalPages = 1,
   initialTotalCount = 0,
+  initialSort = 'featured',
   isSubcategory = false,
   subcategoryName,
   currentSlug,
   parentCategory,
   subcategories = [],
+  categories = [],
+  storeSettings = null,
 }: Props) {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
-  const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  const [totalCount, setTotalCount] = useState<number>(initialTotalCount || initialProducts.length);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [isChangingSort, setIsChangingSort] = useState(false);
-  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>('featured');
+  const [page, setPage] = useState<number>(initialPage);
+  const [totalPages, setTotalPages] = useState<number>(initialTotalPages);
+  const [totalCount, setTotalCount] = useState<number>(initialTotalCount);
+  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>(initialSort);
   const [cartItems, setCartItems] = useState<any[]>([]);
   const [wishlist, setWishlist] = useState<Product[]>([]);
+
+  useEffect(() => {
+    setProducts(initialProducts);
+    setPage(initialPage);
+    setTotalPages(initialTotalPages);
+    setTotalCount(initialTotalCount);
+    setSortBy(initialSort);
+  }, [initialProducts, initialPage, initialTotalPages, initialTotalCount, initialSort]);
 
   // Sync Wishlist from localStorage
   const syncWishlist = useCallback(() => {
@@ -192,69 +205,22 @@ export default function CategoryClientPage({
     });
   };
 
-  // Cursor-Based Sort Switching
-  const handleSortChange = async (newSort: 'featured' | 'price-asc' | 'price-desc' | 'name') => {
+  const targetBasePath = `/product-category/${encodeURIComponent(currentSlug || categorySlug)}`;
+
+  const buildCategoryHref = useCallback(
+    (targetPage: number, sort: 'featured' | 'price-asc' | 'price-desc' | 'name' = sortBy) => {
+      const params = new URLSearchParams();
+      if (sort !== 'featured') params.set('sortBy', sort);
+      if (targetPage > 1) params.set('page', String(targetPage));
+      const qs = params.toString();
+      return qs ? `${targetBasePath}?${qs}` : targetBasePath;
+    },
+    [targetBasePath, sortBy]
+  );
+
+  const handleSortChange = (newSort: 'featured' | 'price-asc' | 'price-desc' | 'name') => {
     setSortBy(newSort);
-    setIsChangingSort(true);
-    try {
-      const targetCatSlug = parentCategory ? parentCategory.slug : categorySlug;
-      const params = new URLSearchParams();
-      params.set('categorySlug', targetCatSlug);
-      if (isSubcategory && subcategoryName) {
-        params.set('subcategory', subcategoryName);
-      }
-      params.set('sortBy', newSort);
-      params.set('limit', '16');
-      params.set('paginate', 'true');
-
-      const res = await fetch(`/api/products?${params.toString()}`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
-        setProducts(data.data);
-        setNextCursor(data.nextCursor || null);
-        setHasMore(!!data.hasMore);
-        if (typeof data.totalCount === 'number') {
-          setTotalCount(data.totalCount);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to change sort order:', err);
-    } finally {
-      setIsChangingSort(false);
-    }
-  };
-
-  // Cursor-Based "Load More" Stream
-  const handleLoadMore = async () => {
-    if (!nextCursor || isLoadingMore) return;
-    setIsLoadingMore(true);
-    try {
-      const targetCatSlug = parentCategory ? parentCategory.slug : categorySlug;
-      const params = new URLSearchParams();
-      params.set('categorySlug', targetCatSlug);
-      if (isSubcategory && subcategoryName) {
-        params.set('subcategory', subcategoryName);
-      }
-      params.set('sortBy', sortBy);
-      params.set('cursor', nextCursor);
-      params.set('limit', '16');
-      params.set('paginate', 'true');
-
-      const res = await fetch(`/api/products?${params.toString()}`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
-        setProducts((prev) => [...prev, ...data.data]);
-        setNextCursor(data.nextCursor || null);
-        setHasMore(!!data.hasMore);
-        if (typeof data.totalCount === 'number') {
-          setTotalCount(data.totalCount);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to load more products:', err);
-    } finally {
-      setIsLoadingMore(false);
-    }
+    router.push(buildCategoryHref(1, newSort));
   };
 
   const cartItemCount = cartItems.reduce(
@@ -269,7 +235,27 @@ export default function CategoryClientPage({
     0
   );
 
-  const progressPercent = Math.min(100, Math.round((products.length / Math.max(1, totalCount)) * 100));
+  const progressPercent = Math.min(100, Math.round((page / Math.max(1, totalPages)) * 100));
+  const rangeStart = totalCount === 0 ? 0 : (page - 1) * 16 + 1;
+  const rangeEnd = Math.min(page * 16, totalCount);
+
+  const paginationItems = (() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = new Set<number>([1, totalPages, page - 1, page, page + 1]);
+    const sorted = Array.from(pages)
+      .filter((p) => p >= 1 && p <= totalPages)
+      .sort((a, b) => a - b);
+    const result: Array<number | 'ellipsis'> = [];
+    for (let i = 0; i < sorted.length; i++) {
+      if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+        result.push('ellipsis');
+      }
+      result.push(sorted[i]);
+    }
+    return result;
+  })();
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between selection:bg-[#0B3B24] selection:text-white font-[family-name:var(--font-plus-jakarta)]">
@@ -281,6 +267,11 @@ export default function CategoryClientPage({
         onTrackClick={() => router.push('/?action=track')}
         selectedCategory={parentCategory ? parentCategory.slug : categorySlug}
         selectedSubcategory={subcategoryName}
+        categories={categories}
+        storeName={storeSettings?.siteName}
+        storeTagline={storeSettings?.tagline}
+        storePhone={storeSettings?.contactPhone}
+        storeEmail={storeSettings?.contactEmail}
       />
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
@@ -439,8 +430,15 @@ export default function CategoryClientPage({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-stone-200">
           <div>
             <div className="text-sm text-stone-600 font-medium">
-              Showing <span className="font-semibold text-stone-900">{products.length}</span> of{' '}
-              <span className="font-semibold text-stone-900">{totalCount}</span> handcrafted designs
+              {totalCount > 0 ? (
+                <>
+                  Showing <span className="font-semibold text-stone-900">{rangeStart}–{rangeEnd}</span> of{' '}
+                  <span className="font-semibold text-stone-900">{totalCount}</span> handcrafted designs
+                  {totalPages > 1 ? ` (Page ${page} of ${totalPages})` : ''}
+                </>
+              ) : (
+                <>Showing <span className="font-semibold text-stone-900">0</span> designs</>
+              )}
             </div>
             <div className="w-48 sm:w-64 bg-stone-200 h-1.5 rounded-full overflow-hidden mt-1.5">
               <div
@@ -462,8 +460,7 @@ export default function CategoryClientPage({
               id="sort-select"
               value={sortBy}
               onChange={(e) => handleSortChange(e.target.value as any)}
-              disabled={isChangingSort}
-              className="text-xs sm:text-sm font-medium bg-white border border-stone-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#0B3B24] text-stone-800 disabled:opacity-50"
+              className="text-xs sm:text-sm font-medium bg-white border border-stone-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#0B3B24] text-stone-800"
             >
               <option value="featured">Featured / Newest</option>
               <option value="price-asc">Price: Low to High</option>
@@ -476,15 +473,12 @@ export default function CategoryClientPage({
         {/* Product Grid */}
         {products.length > 0 ? (
           <>
-            <div
-              className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 transition-opacity duration-200 ${
-                isChangingSort ? 'opacity-50' : 'opacity-100'
-              }`}
-            >
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
               {products.map((prod) => (
                 <ProductCard
                   key={prod._id}
                   product={prod}
+                  headingTag="h2"
                   isWishlisted={wishlist.some((w) => w._id === prod._id)}
                   onToggleWishlist={handleToggleWishlist}
                   onAddToCart={handleAddToCart}
@@ -492,36 +486,55 @@ export default function CategoryClientPage({
               ))}
             </div>
 
-            {/* Load More Button */}
-            {hasMore && (
-              <div className="mt-10 sm:mt-14 text-center flex flex-col items-center">
-                <button
-                  type="button"
-                  onClick={handleLoadMore}
-                  disabled={isLoadingMore}
-                  className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#0B3B24] to-[#1C563F] hover:from-[#134633] hover:to-[#2F6B4F] text-white font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50 flex items-center gap-2.5 cursor-pointer border border-emerald-400/20"
-                >
-                  {isLoadingMore ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Loading Handcrafted Flowers...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Load More Products</span>
-                      <span className="text-xs bg-white/20 text-emerald-100 px-2 py-0.5 rounded-full font-semibold">
-                        {Math.max(0, totalCount - products.length)} more
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
+            {/* CRAWLABLE ?page=N SSR PAGINATION */}
+            {totalPages > 1 && (
+              <nav
+                aria-label="Pagination"
+                className="mt-10 sm:mt-14 flex flex-wrap items-center justify-center gap-2"
+              >
+                {page > 1 && (
+                  <Link
+                    href={buildCategoryHref(page - 1)}
+                    rel="prev"
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-xs sm:text-sm font-semibold text-stone-700 hover:border-[#0B3B24] hover:text-[#0B3B24] transition-colors shadow-2xs"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>Previous</span>
+                  </Link>
+                )}
 
-            {!hasMore && products.length > 0 && (
-              <div className="mt-12 text-center text-xs sm:text-sm text-stone-500 font-medium py-3 px-4 rounded-xl bg-stone-100/70 border border-stone-200/60 max-w-md mx-auto">
-                🌿 You have viewed all {totalCount} handcrafted arrangements in {categoryName}.
-              </div>
+                {paginationItems.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`ellipsis-${idx}`} className="px-2 text-stone-400 text-sm">
+                      &hellip;
+                    </span>
+                  ) : (
+                    <Link
+                      key={item}
+                      href={buildCategoryHref(item)}
+                      aria-current={item === page ? 'page' : undefined}
+                      className={`min-w-[38px] h-9 px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center transition-all border ${
+                        item === page
+                          ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-sm'
+                          : 'bg-white text-stone-700 border-stone-200 hover:border-[#0B3B24] hover:text-[#0B3B24]'
+                      }`}
+                    >
+                      {item}
+                    </Link>
+                  )
+                )}
+
+                {page < totalPages && (
+                  <Link
+                    href={buildCategoryHref(page + 1)}
+                    rel="next"
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-white border border-stone-200 text-xs sm:text-sm font-semibold text-stone-700 hover:border-[#0B3B24] hover:text-[#0B3B24] transition-colors shadow-2xs"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </Link>
+                )}
+              </nav>
             )}
           </>
         ) : (
@@ -529,9 +542,9 @@ export default function CategoryClientPage({
             <div className="w-16 h-16 mx-auto mb-4 bg-emerald-50 text-[#0B3B24] rounded-full flex items-center justify-center">
               <ShoppingBag className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-stone-900 mb-2">
+            <h2 className="text-lg font-bold text-stone-900 mb-2">
               Fresh Inventory Arriving Soon
-            </h3>
+            </h2>
             <p className="text-sm text-stone-500 mb-6">
               We are currently handcrafting new arrangements for {categoryName}. Check back shortly or browse our other festive collections.
             </p>
@@ -550,7 +563,13 @@ export default function CategoryClientPage({
         cartGrandTotal={cartGrandTotal}
         onOpenCart={() => window.dispatchEvent(new Event('open-cart'))}
       />
-      <Footer />
+      <Footer
+        categories={categories}
+        contactPhone={storeSettings?.contactPhone}
+        contactEmail={storeSettings?.contactEmail}
+        deliveryModes={storeSettings?.deliveryModes}
+        pickupHubs={storeSettings?.pickupHubs}
+      />
     </div>
   );
 }

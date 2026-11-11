@@ -3,7 +3,22 @@ import type { NextRequest } from 'next/server';
 
 export function middleware(request: NextRequest) {
   const host = request.headers.get('host') || '';
+  const forwardedHost = request.headers.get('x-forwarded-host') || '';
+  const effectiveHost = (forwardedHost || host).split(',')[0].split(':')[0].trim().toLowerCase();
   const { pathname } = request.nextUrl;
+
+  // Canonical www -> apex 301 redirect for safe GET/HEAD non-API requests
+  if (
+    effectiveHost === 'www.indian-flowers.com' &&
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    !pathname.startsWith('/api/')
+  ) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.protocol = 'https:';
+    redirectUrl.hostname = 'indian-flowers.com';
+    redirectUrl.port = '';
+    return NextResponse.redirect(redirectUrl, 301);
+  }
 
   // Block direct IP access (e.g., http://75.119.146.87)
   // Allow localhost / 127.0.0.1 for server-internal health checks

@@ -1,68 +1,34 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import connectToDatabase from '@/lib/db';
-import Product from '@/models/Product';
-import Category from '@/models/Category';
+import { notFound } from 'next/navigation';
 import ShopClientPage from './ShopClientPage';
+import JsonLd from '@/components/JsonLd';
 import { getSiteUrl } from '@/lib/siteUrl';
-import { buildProductFilter, fetchCursorPaginatedProducts } from '@/lib/cursorPagination';
+import { fetchPagePaginatedProducts, SortOption } from '@/lib/cursorPagination';
+import { buildMetadata } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 
 export const dynamic = 'force-dynamic';
-
-export async function generateMetadata(): Promise<Metadata> {
-  const siteUrl = getSiteUrl();
-  const canonicalUrl = `${siteUrl}/shop`;
-
-  return {
-    title: 'Shop Fresh Indian Flowers, Garlands & Pooja Essentials | Indian-Flowers.com USA',
-    description:
-      'Browse our complete catalog of fresh Indian flowers, handcrafted wedding garlands, jasmine strands (Mallipoo), temple pooja leaves, and ceremonial essentials with nationwide USA delivery.',
-    keywords: [
-      'Shop Indian Flowers',
-      'Buy Wedding Garlands USA',
-      'Fresh Jasmine Delivery USA',
-      'Temple Flowers Online',
-      'Pooja Essentials USA',
-      'Indian Flowers Catalog',
-    ],
-    alternates: {
-      canonical: canonicalUrl,
-    },
-    openGraph: {
-      title: 'Shop Fresh Indian Flowers & Garlands | Indian-Flowers.com',
-      description:
-        'Order fresh Indian flowers and handcrafted garlands delivered fresh across the United States.',
-      url: canonicalUrl,
-      siteName: 'Indian-Flowers.com',
-      locale: 'en_US',
-      type: 'website',
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: 'Shop Indian Flowers & Garlands — Indian-Flowers.com',
-      description:
-        'Order fresh Indian flowers and handcrafted garlands delivered fresh across the United States.',
-    },
-    robots: {
-      index: true,
-      follow: true,
-    },
-  };
-}
 
 interface ShopPageProps {
   searchParams?: { [key: string]: string | string[] | undefined };
 }
 
-export default async function ShopPage({ searchParams }: ShopPageProps) {
-  const siteUrl = getSiteUrl();
-  let initialProducts: any[] = [];
-  let initialNextCursor: string | null = null;
-  let initialHasMore = false;
-  let totalCount = 0;
-  let initialAllCount = 0;
-  let mainCategories: any[] = [];
+function parsePositivePage(rawPage?: string | string[]): { page: number; invalid: boolean } {
+  if (rawPage === undefined) return { page: 1, invalid: false };
+  const value = Array.isArray(rawPage) ? rawPage[0] : rawPage;
+  const trimmed = (value || '').trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    return { page: 1, invalid: true };
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return { page: 1, invalid: true };
+  }
+  return { page: parsed, invalid: false };
+}
 
+function extractShopQuery(searchParams?: { [key: string]: string | string[] | undefined }) {
   const rawCat =
     typeof searchParams?.category === 'string'
       ? searchParams.category
@@ -88,69 +54,89 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       ? searchParams.sort
       : undefined;
 
+  const sortBy: SortOption = ['featured', 'price-asc', 'price-desc', 'name'].includes(rawSort || '')
+    ? (rawSort as SortOption)
+    : 'featured';
+
+  const { page, invalid: invalidPage } = parsePositivePage(searchParams?.page);
+
+  const hasFilterOrSort = Boolean(
+    (rawSearch && rawSearch.trim()) ||
+      (rawCat && rawCat.trim().toLowerCase() !== 'all') ||
+      (rawSub && rawSub.trim().toLowerCase() !== 'all') ||
+      sortBy !== 'featured'
+  );
+
+  return { rawCat, rawSub, rawSearch, sortBy, page, invalidPage, hasFilterOrSort };
+}
+
+export async function generateMetadata({ searchParams }: ShopPageProps): Promise<Metadata> {
+  const siteUrl = getSiteUrl();
+  const { page, invalidPage, hasFilterOrSort } = extractShopQuery(searchParams);
+
+  const canonicalUrl =
+    !invalidPage && !hasFilterOrSort && page > 1 ? `${siteUrl}/shop?page=${page}` : `${siteUrl}/shop`;
+
+  const titleSegment =
+    !invalidPage && !hasFilterOrSort && page > 1
+      ? `Shop Fresh Flowers — Page ${page}`
+      : 'Shop Fresh Indian Flowers';
+
+  return buildMetadata({
+    title: titleSegment,
+    description:
+      'Browse fresh Indian flowers, handcrafted wedding garlands, jasmine strings (Mallipoo), temple flowers, and pooja essentials delivered across the USA.',
+    canonical: canonicalUrl,
+    noindex: invalidPage || hasFilterOrSort,
+    follow: !invalidPage,
+  });
+}
+
+export default async function ShopPage({ searchParams }: ShopPageProps) {
+  const siteUrl = getSiteUrl();
+  const { rawCat, rawSub, rawSearch, sortBy, page, invalidPage, hasFilterOrSort } =
+    extractShopQuery(searchParams);
+
+  if (invalidPage) {
+    notFound();
+  }
+
+  let initialProducts: any[] = [];
+  let currentPage = page;
+  let totalPages = 1;
+  let totalCount = 0;
+  let initialAllCount = 0;
+  let mainCategories: any[] = [];
+  let storeSettings: any = null;
   let initialCategory = 'all';
   let initialSubcategory = 'all';
 
   try {
-    await connectToDatabase();
-
-    const [paginated, rawCategories, catalogCount] = await Promise.all([
-      fetchCursorPaginatedProducts({
+    const [paginated, categoriesData, loadedSettings] = await Promise.all([
+      fetchPagePaginatedProducts({
         categorySlug: rawCat,
         subcategory: rawSub,
         search: rawSearch,
-        sortBy: (rawSort as any) || 'featured',
+        sortBy,
+        page,
         limit: 16,
         excludeSeo: true,
       }),
-      Category.find({}).sort({ order: 1, name: 1 }).lean(),
-      Product.countDocuments(buildProductFilter({ excludeSeo: true })),
+      getStorefrontCategories(),
+      getPublicStorefrontSettings(),
     ]);
 
+    if (page > paginated.totalPages) {
+      notFound();
+    }
+
     initialProducts = paginated.data;
-    initialNextCursor = paginated.nextCursor;
-    initialHasMore = paginated.hasMore;
+    currentPage = paginated.page;
+    totalPages = paginated.totalPages;
     totalCount = paginated.totalCount;
-    initialAllCount = catalogCount;
-
-    // Fetch counts for each main category and each subcategory (excluding SEO landing pages)
-    mainCategories = await Promise.all(
-      rawCategories.map(async (cat: any) => {
-        const catSlug = cat.slug || cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        
-        // Count products for this main category (including all child subcategory terms)
-        const mainCatCount = await Product.countDocuments(
-          buildProductFilter({ categorySlug: catSlug, excludeSeo: true })
-        );
-
-        // Count products for each subcategory — strictly match the `subcategory`
-        // field only. Using categorySlug or categories.slug here would inflate
-        // counts by matching the entire parent category's product pool.
-        const subcategoriesWithCounts = await Promise.all(
-          (cat.subcategories || []).map(async (sub: any) => {
-            const subSlug = sub.slug || sub.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-            const subCount = await Product.countDocuments(
-              buildProductFilter({ categorySlug: catSlug, subcategory: sub.name, excludeSeo: true })
-            );
-            return {
-              _id: sub._id ? sub._id.toString() : subSlug,
-              name: sub.name,
-              slug: subSlug,
-              image: sub.image || '',
-              count: subCount,
-            };
-          })
-        );
-
-        return {
-          _id: cat._id ? cat._id.toString() : catSlug,
-          name: cat.name,
-          slug: catSlug,
-          count: mainCatCount,
-          subcategories: subcategoriesWithCounts,
-        };
-      })
-    );
+    initialAllCount = categoriesData.allCount;
+    mainCategories = categoriesData.mainCategories;
+    storeSettings = loadedSettings;
 
     // Resolve initial category and subcategory from raw parameters
     if (rawCat && rawCat.toLowerCase() !== 'all') {
@@ -212,8 +198,14 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       }
     }
   } catch (err) {
+    if ((err as any)?.digest?.includes('NEXT_NOT_FOUND')) {
+      throw err;
+    }
     console.error('Error fetching shop data:', err);
   }
+
+  const canonicalShopUrl =
+    !hasFilterOrSort && currentPage > 1 ? `${siteUrl}/shop?page=${currentPage}` : `${siteUrl}/shop`;
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -229,29 +221,27 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
         '@type': 'ListItem',
         position: 2,
         name: 'Shop',
-        item: `${siteUrl}/shop`,
+        item: canonicalShopUrl,
       },
     ],
   };
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLd data={breadcrumbJsonLd} />
       <Suspense fallback={<div className="min-h-screen bg-[#FAF9F6] animate-pulse" />}>
         <ShopClientPage
           initialProducts={initialProducts}
-          initialNextCursor={initialNextCursor}
-          initialHasMore={initialHasMore}
+          initialPage={currentPage}
+          initialTotalPages={totalPages}
           initialTotalCount={totalCount}
           initialAllCount={initialAllCount}
           mainCategories={mainCategories}
           initialCategory={initialCategory}
           initialSubcategory={initialSubcategory}
           initialSearch={rawSearch || ''}
-          initialSort={(rawSort as any) || 'featured'}
+          initialSort={sortBy}
+          storeSettings={storeSettings}
         />
       </Suspense>
     </>

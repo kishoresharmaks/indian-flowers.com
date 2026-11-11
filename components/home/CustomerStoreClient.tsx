@@ -20,6 +20,9 @@ import Footer from '@/components/Footer';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES } from '@/lib/delivery';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import EventDeliveryChecker from '@/components/home/EventDeliveryChecker';
+import CustomerReviewsSection from '@/components/home/CustomerReviewsSection';
+import type { ReviewItem } from '@/lib/defaultReviews';
+import type { PublicStorefrontSettings } from '@/lib/storefrontData';
 
 // Performance Code Splitting: Lazy-load off-screen drawers, modals and heavy below-the-fold sections
 const ProductQuickViewModal = dynamic(() => import('@/components/ProductQuickViewModal'), { ssr: false });
@@ -27,7 +30,6 @@ const CartDrawer = dynamic(() => import('@/components/CartDrawer'), { ssr: false
 const WishlistDrawer = dynamic(() => import('@/components/WishlistDrawer'), { ssr: false });
 const CustomOrderSection = dynamic(() => import('@/components/CustomOrderSection'), { ssr: true });
 const ColdChainStorySection = dynamic(() => import('@/components/home/ColdChainStorySection'), { ssr: true });
-const CustomerReviewsSection = dynamic(() => import('@/components/home/CustomerReviewsSection'), { ssr: false });
 import {
   ShoppingBag,
   Search,
@@ -90,10 +92,18 @@ interface TrackedOrder {
 
 interface CustomerStoreClientProps {
   initialBanners?: HeroSlide[];
+  initialCategories?: CategoryItem[];
+  initialProducts?: Product[];
+  initialReviews?: ReviewItem[];
+  initialSettings?: PublicStorefrontSettings | null;
 }
 
 export default function CustomerStoreClient({
   initialBanners = [],
+  initialCategories = [],
+  initialProducts = [],
+  initialReviews,
+  initialSettings = null,
 }: CustomerStoreClientProps) {
   const router = useRouter();
   const [customer, setCustomer] = useState<any | null>(() => {
@@ -106,16 +116,38 @@ export default function CustomerStoreClient({
     return null;
   });
 
-  // Dynamic State sourced 100% from MongoDB
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const normalizedInitialSettings = useMemo(() => {
+    if (!initialSettings) return null;
+    const modes: IDeliveryMode[] =
+      Array.isArray(initialSettings.deliveryModes) && initialSettings.deliveryModes.length > 0
+        ? initialSettings.deliveryModes
+        : DEFAULT_DELIVERY_MODES;
+    return { ...initialSettings, deliveryModes: modes };
+  }, [initialSettings]);
+
+  const initialDefaultDeliveryMode: IDeliveryMode | null = useMemo(() => {
+    if (!normalizedInitialSettings?.deliveryModes?.length) return null;
+    return (
+      normalizedInitialSettings.deliveryModes.find((m) => m.active !== false) ||
+      normalizedInitialSettings.deliveryModes[0] ||
+      null
+    );
+  }, [normalizedInitialSettings]);
+
+  const hasInitialProducts = Boolean(initialProducts && initialProducts.length > 0);
+  const hasInitialCategories = Boolean(initialCategories && initialCategories.length > 0);
+
+  // Dynamic State sourced 100% from MongoDB (hydrated via SSR when available)
+  const [products, setProducts] = useState<Product[]>(hasInitialProducts ? initialProducts : []);
+  const [categories, setCategories] = useState<CategoryItem[]>(hasInitialCategories ? initialCategories : []);
   const [banners, setBanners] = useState<HeroSlide[]>(initialBanners && initialBanners.length > 0 ? initialBanners : []);
-  const [storeSettings, setStoreSettings] = useState<any>(null);
+  const [storeSettings, setStoreSettings] = useState<any>(normalizedInitialSettings);
 
   // Loading States
-  const [loadingProducts, setLoadingProducts] = useState(true);
-  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [loadingProducts, setLoadingProducts] = useState(!hasInitialProducts);
+  const [loadingCategories, setLoadingCategories] = useState(!hasInitialCategories);
   const [loadingBanners, setLoadingBanners] = useState(!initialBanners || initialBanners.length === 0);
+  const skipInitialProductsFetchRef = useRef(hasInitialProducts);
 
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -174,14 +206,21 @@ export default function CustomerStoreClient({
     country: 'US',
     shippingAddress: '',
     pincode: '',
-    paymentMethod: 'Stripe',
+    paymentMethod:
+      initialSettings?.activePaymentGateway === 'razorpay'
+        ? 'Razorpay'
+        : initialSettings?.activePaymentGateway === 'stripe' || initialSettings?.enableRazorpay !== false
+        ? 'Stripe'
+        : initialSettings?.enableCOD !== false
+        ? 'COD'
+        : 'Stripe',
     transactionId: '',
     notes: '',
     deliveryDate: '',
     acknowledgedDeliveryTimeframe: false,
   });
   // Delivery Mode State (Configured dynamically via Admin Settings)
-  const [selectedDeliveryMode, setSelectedDeliveryMode] = useState<IDeliveryMode | null>(null);
+  const [selectedDeliveryMode, setSelectedDeliveryMode] = useState<IDeliveryMode | null>(initialDefaultDeliveryMode);
   const [checkoutTaxResult, setCheckoutTaxResult] = useState<any>(null);
   const [checkoutTaxAmount, setCheckoutTaxAmount] = useState<number>(0);
   const [calculatingTax, setCalculatingTax] = useState<boolean>(false);
@@ -542,14 +581,19 @@ export default function CustomerStoreClient({
     };
   }, []);
 
-  // 1. Fetch Store Settings
+  // 1. Fetch Store Settings (skip if hydrated via SSR)
   useEffect(() => {
+    if (normalizedInitialSettings) {
+      setStoreSettings(normalizedInitialSettings);
+      setSelectedDeliveryMode((current) => current || initialDefaultDeliveryMode);
+      return;
+    }
     const fetchSettings = async () => {
       try {
         const res = await fetch('/api/settings');
         const data = await res.json();
         if (data.success && data.data) {
-                    const modes: IDeliveryMode[] = Array.isArray(data.data.deliveryModes) && data.data.deliveryModes.length > 0
+          const modes: IDeliveryMode[] = Array.isArray(data.data.deliveryModes) && data.data.deliveryModes.length > 0
             ? data.data.deliveryModes
             : DEFAULT_DELIVERY_MODES;
           setStoreSettings({ ...data.data, deliveryModes: modes });
@@ -567,7 +611,7 @@ export default function CustomerStoreClient({
       }
     };
     fetchSettings();
-  }, []);
+  }, [normalizedInitialSettings, initialDefaultDeliveryMode]);
 
   // Check for Stripe Checkout cancellation return
   useEffect(() => {
@@ -582,8 +626,13 @@ export default function CustomerStoreClient({
     }
   }, []);
 
-  // 2. Fetch Categories directly from DB
+  // 2. Fetch Categories directly from DB (skip if hydrated via SSR)
   useEffect(() => {
+    if (initialCategories && initialCategories.length > 0) {
+      setCategories(initialCategories);
+      setLoadingCategories(false);
+      return;
+    }
     const fetchCategories = async () => {
       try {
         setLoadingCategories(true);
@@ -602,7 +651,7 @@ export default function CustomerStoreClient({
       }
     };
     fetchCategories();
-  }, []);
+  }, [initialCategories]);
 
   // 3. Fetch Banners/Hero Slides from DB (skip if provided via SSR)
   useEffect(() => {
@@ -656,8 +705,20 @@ export default function CustomerStoreClient({
   };
 
   useEffect(() => {
+    if (!searchQuery.trim()) {
+      if (skipInitialProductsFetchRef.current) {
+        skipInitialProductsFetchRef.current = false;
+        setLoadingProducts(false);
+        return;
+      }
+      if (initialProducts && initialProducts.length > 0) {
+        setProducts(initialProducts);
+        setLoadingProducts(false);
+        return;
+      }
+    }
     fetchProducts();
-  }, [searchQuery]);
+  }, [searchQuery, initialProducts]);
 
   const displayedCategories = categories;
 
@@ -1467,57 +1528,6 @@ export default function CustomerStoreClient({
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between bg-white text-gray-900 font-sans pb-16 md:pb-0">
-      {/* Issue #16: FAQPage JSON-LD moved here from root layout so it only appears
-          on the homepage, not on every page of the site. */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            '@id': 'https://indian-flowers.com/#faq',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'How are fresh Indian flowers shipped across the USA?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'All fresh flowers and wedding garlands are packed with insulated thermal cold-chain packaging and food-grade ice gel packs. Orders are dispatched via FedEx / UPS priority overnight delivery to ensure they arrive dewy and fresh for your auspicious muhurtham or pooja ceremony.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Can I pre-order custom wedding garlands (Jai Mala / Varmala)?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes! We specialize in custom Indian wedding garlands, including fragrant rose petal Varmalas, lotus malas, jasmine strings, and gold-trimmed garlands. You can select your required delivery date during checkout or contact our floral specialists for bespoke designs.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Where does Indian-Flowers.com deliver in the United States?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'We deliver fresh flowers, garlands, and pooja essentials across all 50 states in the USA, including California, Texas, New York, New Jersey, Florida, Illinois, Washington, and Ohio. Local pickup is also available in select metropolitan hubs including Fontana, Houston, Tampa, Sacramento, and Denver.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Are fresh pooja leaves like Mango and Betel leaves available year-round?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes, we provide fresh sacred pooja leaves including fresh Mango leaves (Mavilai), Betel leaves (Paan), Banana leaves, and fresh Tulsi sprigs for homams, Satyanarayan poojas, and festive rituals.',
-                },
-              },
-            ],
-          }).replace(/</g, '\\u003c'),
-        }}
-      />
-      {/* Semantic H1 for Search Engines & Assistive Tech */}
-      <h1 className="sr-only">
-        Fresh Indian Flowers, Handcrafted Garlands &amp; Pooja Essentials Delivered Across USA
-      </h1>
-
       {/* 1. TOP NAVBAR & PAGE LINKS (Retrieved from DB Categories) */}
       <Header
         cartItemCount={cartItemCount}
@@ -1539,14 +1549,27 @@ export default function CustomerStoreClient({
         onCustomerChange={setCustomer}
       />
 
-      {/* 2. IMAGE SLIDER HERO (Retrieved from DB Banners) */}
-      <HeroSection
-        slides={banners}
-        loading={loadingBanners}
-        onShopClick={() => handleSelectCategory('All')}
-      />
+      <main id="main-content" className="flex-1">
+        {/* 2. IMAGE SLIDER HERO (Retrieved from DB Banners) */}
+        <HeroSection
+          slides={banners}
+          loading={loadingBanners}
+          onShopClick={() => handleSelectCategory('All')}
+        />
 
-      {/* 2.5 EVENT DATE & US ZIP FAST-CHECKER (Hallmark Arrival Guarantee) */}
+        {/* VISIBLE PRIMARY HERO HEADING (Typography: Plus Jakarta Sans Bold, -0.035em tracking) */}
+        <section className="w-full bg-[#FAF6F0] pt-3 pb-1 sm:pt-4 sm:pb-2">
+          <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 text-center">
+            <h1 className="font-jakarta text-[32px] sm:text-[38px] lg:text-[44px] font-bold tracking-[-0.035em] text-[#0B3B24] leading-[1.15]">
+              Fresh Indian Flowers, Handcrafted Garlands &amp; Pooja Essentials Across the USA
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#475569] max-w-2xl mx-auto">
+              Fresh Madurai jasmine strings, handcrafted Jai Malas, temple garlands, and auspicious pooja leaves delivered nationwide via cold-chain shipping.
+            </p>
+          </div>
+        </section>
+
+        {/* 2.5 EVENT DATE & US ZIP FAST-CHECKER (Hallmark Arrival Guarantee) */}
       <EventDeliveryChecker
         onCheckSuccess={(date, zip) => {
           const minDate = getMinDeliveryDateString(MIN_DELIVERY_LEAD_DAYS);
@@ -1717,9 +1740,9 @@ export default function CustomerStoreClient({
                     </span>
                   </div>
 
-                  <h3 className="text-[21px] sm:text-[24px] lg:text-[27px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
+                  <h2 className="text-[21px] sm:text-[24px] lg:text-[27px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
                     Wedding &amp; Temple Garlands
-                  </h3>
+                  </h2>
 
                   <p className="text-[12px] sm:text-[13px] text-stone-600 leading-relaxed font-normal">
                     Handcrafted rose petal Jai Malas, fragrant jasmine strands, and gold-trimmed garlands curated for sacred rituals across the USA.
@@ -1773,9 +1796,9 @@ export default function CustomerStoreClient({
                     </span>
                   </div>
 
-                  <h3 className="text-[21px] sm:text-[23px] lg:text-[25px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
+                  <h2 className="text-[21px] sm:text-[23px] lg:text-[25px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
                     Pooja Flowers &amp; Sacred Leaves
-                  </h3>
+                  </h2>
 
                   <p className="text-[12px] sm:text-[12.5px] text-stone-600 leading-relaxed font-normal">
                     Sacred lotus stems, fresh bilva, betel leaves, and vibrant loose marigolds packed for daily home puja rituals.
@@ -1826,9 +1849,9 @@ export default function CustomerStoreClient({
                 <Clock className="w-3 h-3 text-[#C85A78] shrink-0" />
                 <span>NEVER MISS SACRED FLOWER CUTOFFS</span>
               </div>
-              <h3 className="text-[22px] sm:text-[27px] md:text-[32px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
+              <h2 className="text-[22px] sm:text-[27px] md:text-[32px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
                 Festival &amp; Wedding Delivery Reminders
-              </h3>
+              </h2>
               <p className="text-xs sm:text-sm text-stone-600 font-normal leading-relaxed max-w-md mx-auto lg:mx-0">
                 Fresh flowers fly in directly for upcoming auspicious dates. Subscribe to receive timely reminder alerts 10 days before flight order cutoffs.
               </p>
@@ -1906,16 +1929,12 @@ export default function CustomerStoreClient({
       </section>
 
       {/* 8. CUSTOMER REVIEWS & DEVOTIONAL TESTIMONIALS */}
-      <CustomerReviewsSection />
+      <CustomerReviewsSection initialReviews={initialReviews} />
+      </main>
 
       {/* 9. BRAND FOOTER (UNIFIED) */}
       <Footer
         categories={categories}
-        onSelectCategory={(catName) => {
-          setSelectedCategory(catName);
-          const el = document.getElementById('products-section');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }}
         onTrackOrderClick={() => setIsTrackModalOpen(true)}
         contactPhone={contactPhone}
         contactEmail={contactEmail}
@@ -1984,7 +2003,7 @@ export default function CustomerStoreClient({
 
             <div className="space-y-5">
               <div>
-                <h3 className="text-xl font-bold tracking-tight text-[#0B3B24]">Track Your Order</h3>
+                <p className="text-xl font-bold tracking-tight text-[#0B3B24]">Track Your Order</p>
                 <p className="text-xs text-gray-500 mt-1 font-normal">
                   Enter your order number (e.g. ORD-1001) or phone number to check live status.
                 </p>
@@ -2056,7 +2075,7 @@ export default function CustomerStoreClient({
 
             <div className="space-y-5">
               <div>
-                <h3 className="text-2xl font-bold tracking-tight text-[#0B3B24]">Checkout</h3>
+                <p className="text-2xl font-bold tracking-tight text-[#0B3B24]">Checkout</p>
                 <p className="text-xs text-gray-500 mt-1 font-normal">
                   Deliver fresh Indian flowers to your doorstep in the United States.
                 </p>
@@ -2088,7 +2107,7 @@ export default function CustomerStoreClient({
                     <Lock className="w-6 h-6" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-base font-bold text-gray-900">Sign In Required to Checkout</h4>
+                    <p className="text-base font-bold text-gray-900">Sign In Required to Checkout</p>
                     <p className="text-xs text-gray-600 max-w-sm mx-auto leading-relaxed font-normal">
                       Only verified accounts can complete flower orders for guaranteed cold-chain arrival. Your shopping cart items are securely saved.
                     </p>
@@ -2552,9 +2571,9 @@ export default function CustomerStoreClient({
                           <Gift className="w-4 h-4" />
                         </div>
                         <div>
-                          <h4 className="text-xs font-bold text-[#0B3B24] uppercase tracking-wider">
+                          <p className="text-xs font-bold text-[#0B3B24] uppercase tracking-wider">
                             Customer Loyalty Rewards
-                          </h4>
+                          </p>
                           <p className="text-[11px] text-[#64748B]">
                             Your balance: <strong className="text-amber-800 font-bold inline-flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-amber-500 shrink-0" /> {customer.pointsBalance || 0} pts</strong>
                             {customer.pointsBalance ? ` (≈ ${formatCurrency((customer.pointsBalance || 0) / (loyaltyConfig?.pointsPerDollar || 10))} value)` : ''}
@@ -3008,9 +3027,9 @@ export default function CustomerStoreClient({
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
-            <h3 className="text-2xl font-bold tracking-tight text-gray-900">
+            <p className="text-2xl font-bold tracking-tight text-gray-900">
               Order Confirmed!
-            </h3>
+            </p>
             <p className="text-xs text-gray-600 font-normal">
               Thank you, <strong className="font-semibold">{orderSuccess.customerName}</strong>! Your order{' '}
               <strong className="text-[#0B3B24] font-semibold">{orderSuccess.orderId}</strong> has been received and is being prepared with fresh blossoms.

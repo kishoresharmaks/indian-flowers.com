@@ -1,18 +1,12 @@
-// Issue #1: noindex on account pages.
 import type { Metadata } from 'next';
+import { buildMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'My Account | Indian-Flowers.com',
-  robots: {
-    index: false,
-    follow: false,
-    nocache: true,
-    googleBot: {
-      index: false,
-      follow: false,
-    },
-  },
-};
+export const metadata: Metadata = buildMetadata({
+  title: 'My Account',
+  description: 'Manage your Indian-Flowers.com orders, addresses, and loyalty rewards.',
+  noindex: true,
+  follow: false,
+});
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

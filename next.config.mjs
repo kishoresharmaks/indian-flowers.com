@@ -261,7 +261,42 @@ const nextConfig = {
     ];
   },
   async headers() {
+    const noindexHeaders = [
+      {
+        key: 'X-Robots-Tag',
+        value: 'noindex, nofollow',
+      },
+    ];
+
     return [
+      {
+        source: '/admin/:path*',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/checkout/:path*',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/forgot-password/:path*',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/login',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/register',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/account/:path*',
+        headers: noindexHeaders,
+      },
+      {
+        source: '/setup/:path*',
+        headers: noindexHeaders,
+      },
       {
         source: '/uploads/:path*',
         headers: [

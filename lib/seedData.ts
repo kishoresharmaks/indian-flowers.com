@@ -1,3 +1,5 @@
+import { CANONICAL_STOREFRONT_CATEGORIES } from './storefrontDefaults';
+
 export interface SeedSubcategory {
   name: string;
   slug?: string;
@@ -66,64 +68,18 @@ export interface SeedProduct {
   variants: SeedVariant[];
 }
 
-export const SEED_CATEGORIES: SeedCategory[] = [
-  {
-    name: 'STRINGS & LEAVES',
-    slug: 'strings-and-leaves',
-    image: '/images/categories/cat-jasmine-strings.jpg',
-    order: 1,
-    subcategories: [
-      { name: 'Strings / Jasmine Strings', slug: 'strings-jasmine-strings', image: '/images/products/prod-madurai-mallipoo.jpg', order: 1 },
-      { name: 'Pooja Leaves', slug: 'pooja-leaves', image: '/images/products/prod-mango-leaves-mavilai.jpg', order: 2 },
-      { name: 'Pooja Flowers', slug: 'pooja-flowers', image: '/images/products/prod-orange-marigold-loose.jpg', order: 3 },
-      { name: 'Banana Leaves', slug: 'banana-leaves', image: '/images/products/prod-banana-leaves-cuts.jpg', order: 4 },
-      { name: 'Coconut', slug: 'coconut', image: '/images/products/prod-durva-bilva-combo.jpg', order: 5 },
-      { name: 'Decor Items', slug: 'decor-items', image: '/images/categories/cat-pooja-kits.jpg', order: 6 },
-    ],
-  },
-  {
-    name: 'WEDDING GARLANDS',
-    slug: 'wedding-garlands',
-    image: '/images/categories/cat-wedding-garlands.jpg',
-    order: 2,
-    subcategories: [
-      { name: 'Wedding Garlands', slug: 'wedding-garlands-sub', image: '/images/categories/cat-wedding-garlands.jpg', order: 1 },
-      { name: 'Rose Petal Garlands', slug: 'rose-petal-garlands', image: '/images/products/prod-rose-petal-varmala.jpg', order: 2 },
-      { name: 'Button Rose Garlands', slug: 'button-rose-garlands', image: '/images/products/new/5-2.png', order: 3 },
-      { name: 'Lilly Garlands', slug: 'lilly-garlands', image: '/images/products/prod-sampangi-string.jpg', order: 4 },
-      { name: 'Carnation Garlands', slug: 'carnation-garlands', image: '/images/products/prod-carnation-rose-garland.jpg', order: 5 },
-      { name: 'Exchange Garlands', slug: 'exchange-garlands', image: '/images/banners/hero-wedding-tif-exch.jpg', order: 6 },
-      { name: 'North Indian Garlands', slug: 'north-indian-garlands', image: '/images/banners/hero-wedding-tif-rose.jpg', order: 7 },
-      { name: 'Veni, Jadai', slug: 'veni-jadai', image: '/images/products/prod-jasmine-rose-veni.jpg', order: 8 },
-    ],
-  },
-  {
-    name: 'HOUSE WARMING GARLANDS',
-    slug: 'house-warming-garlands',
-    image: '/images/banners/hero-wedding-tif-temple.jpg',
-    order: 3,
-    subcategories: [
-      { name: 'Button Rose Door Garlands', slug: 'button-rose-door-garlands', image: '/images/products/new/5-2.png', order: 1 },
-      { name: 'Coconut Thoranam', slug: 'coconut-thoranam', image: '/images/products/prod-durva-bilva-combo.jpg', order: 2 },
-      { name: 'Mango Leaves Thoranam', slug: 'mango-leaves-thoranam', image: '/images/products/prod-mango-leaves-mavilai.jpg', order: 3 },
-      { name: 'Button Rose String', slug: 'button-rose-string', image: '/images/products/new/5-3.png', order: 4 },
-    ],
-  },
-  {
-    name: 'TEMPLE GARLANDS',
-    slug: 'temple-garlands',
-    image: '/images/products/prod-marigold-temple-garland.jpg',
-    order: 4,
-    subcategories: [
-      { name: 'Temple and Pooja Garlands', slug: 'temple-and-pooja-garlands', image: '/images/products/prod-marigold-temple-garland.jpg', order: 1 },
-      { name: 'Button Rose Pooja Garlands', slug: 'button-rose-pooja-garlands', image: '/images/products/new/5-4.png', order: 2 },
-      { name: 'Lilly Garlands', slug: 'lilly-temple-garlands', image: '/images/products/prod-lotus-jasmine-garland.jpg', order: 3 },
-      { name: 'Vadamalli Garlands', slug: 'vadamalli-garlands', image: '/images/products/prod-navagraha-pooja-mix.jpg', order: 4 },
-      { name: 'Vilvam Garlands', slug: 'vilvam-garlands', image: '/images/products/prod-durva-bilva-combo.jpg', order: 5 },
-      { name: 'Green Leaves Garlands', slug: 'green-leaves-garlands', image: '/images/products/prod-tulsi-mani-garland.jpg', order: 6 },
-    ],
-  },
-];
+export const SEED_CATEGORIES: SeedCategory[] = CANONICAL_STOREFRONT_CATEGORIES.map((category) => ({
+  name: category.name,
+  slug: category.slug,
+  image: category.image || '/images/categories/cat-wedding-garlands.jpg',
+  order: category.order,
+  subcategories: category.subcategories.map((sub) => ({
+    name: sub.name,
+    slug: sub.slug,
+    image: sub.image || '',
+    order: sub.order,
+  })),
+}));
 
 export const SEED_BANNERS: SeedBanner[] = [
   {
@@ -449,9 +405,9 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     gst: 0,
     isTaxable: true,
     taxCode: 'CEREMONIAL',
-    category: 'STRINGS & LEAVES',
-    categorySlug: 'strings-and-leaves',
-    parentCategorySlug: 'strings-and-leaves',
+    category: 'WEDDING GARLANDS',
+    categorySlug: 'wedding-garlands',
+    parentCategorySlug: 'wedding-garlands',
     subcategory: 'Coconut',
     rating: 4.8,
     reviewsCount: 44,
@@ -638,8 +594,9 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     gst: 0,
     isTaxable: true,
     taxCode: 'FLORAL_HAIR',
-    category: 'WEDDING GARLANDS',
-    subcategory: 'Veni, Jadai',
+    category: 'Veni Jadai',
+    categorySlug: 'veni-jadai',
+    parentCategorySlug: 'veni-jadai',
     rating: 4.9,
     reviewsCount: 83,
     variants: [
@@ -788,7 +745,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     isTaxable: true,
     taxCode: 'FLORAL_TEMPLE',
     category: 'TEMPLE GARLANDS',
-    subcategory: 'Lilly Garlands',
+    subcategory: 'Temple and Pooja Garlands',
     rating: 4.8,
     reviewsCount: 51,
     variants: [

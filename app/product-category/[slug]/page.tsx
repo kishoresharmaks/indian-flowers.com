@@ -1,17 +1,60 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
+import JsonLd from '@/components/JsonLd';
 import CategoryClientPage from './CategoryClientPage';
 import { getSiteUrl } from '@/lib/siteUrl';
-import { fetchCursorPaginatedProducts, buildProductFilter } from '@/lib/cursorPagination';
+import { fetchPagePaginatedProducts, SortOption } from '@/lib/cursorPagination';
+import { buildMetadata, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
 
 interface Props {
   params: { slug: string };
+  searchParams?: { [key: string]: string | string[] | undefined };
 }
 
 export const dynamic = 'force-dynamic';
+
+function parsePositivePage(rawPage?: string | string[]): { page: number; invalid: boolean } {
+  if (rawPage === undefined) return { page: 1, invalid: false };
+  const value = Array.isArray(rawPage) ? rawPage[0] : rawPage;
+  const trimmed = (value || '').trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    return { page: 1, invalid: true };
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return { page: 1, invalid: true };
+  }
+  return { page: parsed, invalid: false };
+}
+
+function extractCategoryQuery(searchParams?: { [key: string]: string | string[] | undefined }) {
+  const rawSearch =
+    typeof searchParams?.search === 'string'
+      ? searchParams.search
+      : typeof searchParams?.q === 'string'
+      ? searchParams.q
+      : undefined;
+  const rawSort =
+    typeof searchParams?.sortBy === 'string'
+      ? searchParams.sortBy
+      : typeof searchParams?.sort === 'string'
+      ? searchParams.sort
+      : undefined;
+
+  const sortBy: SortOption = ['featured', 'price-asc', 'price-desc', 'name'].includes(rawSort || '')
+    ? (rawSort as SortOption)
+    : 'featured';
+
+  const { page, invalid: invalidPage } = parsePositivePage(searchParams?.page);
+  const hasFilterOrSort = Boolean((rawSearch && rawSearch.trim()) || sortBy !== 'featured');
+
+  return { rawSearch, sortBy, page, invalidPage, hasFilterOrSort };
+}
 
 function slugToName(slug: string): string {
   return slug
@@ -48,6 +91,7 @@ interface ResolvedTarget {
 async function resolveSlug(cleanSlug: string): Promise<ResolvedTarget | null> {
   const normalizedSlug = (cleanSlug || '').toLowerCase().trim();
   if (!normalizedSlug) return null;
+  await connectToDatabase();
 
   // Handle spelling and plural variants
   const slugCandidates = new Set<string>([normalizedSlug]);
@@ -198,123 +242,114 @@ async function resolveSlug(cleanSlug: string): Promise<ResolvedTarget | null> {
   return null;
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+const getCachedResolvedCategory = cache(async (cleanSlug: string): Promise<ResolvedTarget | null> => {
+  await connectToDatabase();
+  return resolveSlug(cleanSlug);
+});
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const siteUrl = getSiteUrl();
   const cleanSlug = (params.slug || '').toLowerCase().trim();
+  const { page, invalidPage, hasFilterOrSort } = extractCategoryQuery(searchParams);
 
   try {
-    await connectToDatabase();
-    const resolved = await resolveSlug(cleanSlug);
+    const resolved = await getCachedResolvedCategory(cleanSlug);
 
     if (resolved) {
+      const resolvedCanonicalSlug =
+        resolved.type === 'subcategory'
+          ? resolved.subcategorySlug || resolved.categorySlug || cleanSlug
+          : resolved.categorySlug || cleanSlug;
+      const baseCanonicalUrl = `${siteUrl}/product-category/${resolvedCanonicalSlug}`;
+      const canonicalUrl =
+        !invalidPage && !hasFilterOrSort && page > 1 ? `${baseCanonicalUrl}?page=${page}` : baseCanonicalUrl;
+
+      const rawImg = resolved.subcategory?.image || resolved.category?.image;
+      const absoluteImage = rawImg
+        ? {
+            url: rawImg.startsWith('http')
+              ? rawImg
+              : `${siteUrl}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`,
+            alt: `${resolved.subcategoryName || resolved.categoryName} — Indian-Flowers.com`,
+          }
+        : {
+            ...DEFAULT_OG_IMAGE,
+            url: `${siteUrl}${DEFAULT_OG_IMAGE.url}`,
+            alt: `${resolved.subcategoryName || resolved.categoryName} — Indian-Flowers.com`,
+          };
+
       if (resolved.type === 'subcategory') {
-        const title = `${resolved.subcategoryName} — Handcrafted ${resolved.parentCategory?.name} | Indian Flowers USA`;
-        const description = `Shop authentic handcrafted ${resolved.subcategoryName} from our ${resolved.parentCategory?.name} collection. Delivered cold-chain across all 50 US States. Guaranteed fresh for weddings, pujas, and celebrations.`;
-        const canonicalUrl = `${siteUrl}/product-category/${cleanSlug}`;
+        const titleSegment =
+          !invalidPage && !hasFilterOrSort && page > 1
+            ? `${resolved.subcategoryName} — Page ${page}`
+            : `${resolved.subcategoryName}`;
+        const description = `Shop authentic handcrafted ${resolved.subcategoryName} from our ${resolved.parentCategory?.name} collection. Cold-chain USA delivery for weddings and pujas.`;
 
-        return {
-          title,
+        return buildMetadata({
+          title: titleSegment,
           description,
-          keywords: [
-            resolved.subcategoryName || '',
-            resolved.parentCategory?.name || '',
-            'Indian Flowers USA',
-            'Fresh Garlands USA',
-            'Wedding Flowers',
-            'Pooja Flowers Delivery',
-          ],
-          alternates: { canonical: canonicalUrl },
-          openGraph: {
-            title: `${resolved.subcategoryName} | Indian-Flowers.com`,
-            description,
-            url: canonicalUrl,
-            siteName: 'Indian-Flowers.com',
-            images: [
-              {
-                url:
-                  resolved.subcategory?.image ||
-                  resolved.category?.image ||
-                  '/images/banners/hero-wedding-1920x650.jpg',
-                width: 1200,
-                height: 630,
-                alt: `${resolved.subcategoryName} — Indian-Flowers.com`,
-              },
-            ],
-            locale: 'en_US',
-            type: 'website',
-          },
-          twitter: {
-            card: 'summary_large_image',
-            title: `${resolved.subcategoryName} — Indian-Flowers.com`,
-            description,
-          },
-          robots: { index: true, follow: true },
-        };
-      } else {
-        const title = `${resolved.categoryName} — Indian Flowers & Garlands USA`;
-        const description = `Shop authentic ${resolved.categoryName} online with fast nationwide delivery across the United States. Fresh jasmine, handcrafted garlands, temple flowers, and pooja essentials.`;
-        const canonicalUrl = `${siteUrl}/product-category/${cleanSlug}`;
-
-        return {
-          title,
-          description,
-          keywords: [
-            resolved.categoryName,
-            'Indian Flowers USA',
-            'Fresh Garlands USA',
-            'Wedding Flowers',
-            'Pooja Flowers Delivery',
-            'Temple Flowers',
-          ],
-          alternates: { canonical: canonicalUrl },
-          openGraph: {
-            title: `${resolved.categoryName} | Indian-Flowers.com`,
-            description,
-            url: canonicalUrl,
-            siteName: 'Indian-Flowers.com',
-            images: [
-              {
-                url: resolved.category?.image || '/images/banners/hero-wedding-1920x650.jpg',
-                width: 1200,
-                height: 630,
-                alt: `${resolved.categoryName} — Indian-Flowers.com`,
-              },
-            ],
-            locale: 'en_US',
-            type: 'website',
-          },
-          twitter: {
-            card: 'summary_large_image',
-            title: `${resolved.categoryName} — Indian-Flowers.com`,
-            description,
-          },
-          robots: { index: true, follow: true },
-        };
+          canonical: canonicalUrl,
+          image: absoluteImage,
+          noindex: invalidPage || hasFilterOrSort,
+          follow: !invalidPage,
+        });
       }
+
+      const titleSegment =
+        !invalidPage && !hasFilterOrSort && page > 1
+          ? `${resolved.categoryName} — Page ${page}`
+          : `${resolved.categoryName}`;
+      const description = `Shop authentic ${resolved.categoryName} online with cold-chain nationwide USA delivery. Fresh jasmine strings, handcrafted garlands, and pooja essentials.`;
+
+      return buildMetadata({
+        title: titleSegment,
+        description,
+        canonical: canonicalUrl,
+        image: absoluteImage,
+        noindex: invalidPage || hasFilterOrSort,
+        follow: !invalidPage,
+      });
     }
   } catch (err) {
     // Fallback below
   }
 
   const fallbackName = slugToName(cleanSlug);
-  return {
-    title: `${fallbackName} — Indian Flowers & Garlands USA`,
-    description: `Shop fresh Indian flowers and garlands delivered across the United States.`,
-  };
+  const baseCanonicalUrl = `${siteUrl}/product-category/${cleanSlug}`;
+  const canonicalUrl =
+    !invalidPage && !hasFilterOrSort && page > 1 ? `${baseCanonicalUrl}?page=${page}` : baseCanonicalUrl;
+
+  return buildMetadata({
+    title:
+      !invalidPage && !hasFilterOrSort && page > 1
+        ? `${fallbackName} — Page ${page}`
+        : fallbackName,
+    description: 'Shop fresh Indian flowers and garlands delivered across the United States.',
+    canonical: canonicalUrl,
+    noindex: invalidPage || hasFilterOrSort,
+    follow: !invalidPage,
+  });
 }
 
-export default async function CategoryPage({ params }: Props) {
+export default async function CategoryPage({ params, searchParams }: Props) {
   const siteUrl = getSiteUrl();
   const cleanSlug = (params.slug || '').toLowerCase().trim();
+  const { rawSearch, sortBy, page, invalidPage, hasFilterOrSort } = extractCategoryQuery(searchParams);
+
+  if (invalidPage) {
+    notFound();
+  }
 
   let resolved: ResolvedTarget | null = null;
   let categoryDisplayName = slugToName(cleanSlug);
-  let categoryDescription = '';
+  const categoryDescription = '';
   let initialProducts: any[] = [];
-  let initialNextCursor: string | null = null;
-  let initialHasMore = false;
+  let currentPage = page;
+  let totalPages = 1;
   let totalCount = 0;
   let parentTotalCount = 0;
+  let mainCategories: any[] = [];
+  let storeSettings: any = null;
   let subcategoriesWithCounts: {
     name: string;
     slug: string;
@@ -323,109 +358,102 @@ export default async function CategoryPage({ params }: Props) {
   }[] = [];
 
   try {
-    await connectToDatabase();
-    resolved = await resolveSlug(cleanSlug);
+    const [resolvedTarget, categoriesData, loadedSettings] = await Promise.all([
+      getCachedResolvedCategory(cleanSlug),
+      getStorefrontCategories(),
+      getPublicStorefrontSettings(),
+    ]);
+
+    resolved = resolvedTarget;
+    mainCategories = categoriesData.mainCategories;
+    storeSettings = loadedSettings;
 
     if (resolved) {
       if (resolved.type === 'subcategory') {
         categoryDisplayName = resolved.subcategoryName || resolved.categoryName;
         const parentSlug = resolved.parentCategory!.slug;
 
-        // Fetch products for this subcategory
-        const paginated = await fetchCursorPaginatedProducts({
+        const paginated = await fetchPagePaginatedProducts({
           categorySlug: parentSlug,
           subcategory: resolved.subcategoryName,
+          search: rawSearch,
+          sortBy,
+          page,
           limit: 16,
-          sortBy: 'featured',
           excludeSeo: true,
         });
 
+        if (page > paginated.totalPages) {
+          notFound();
+        }
+
         initialProducts = paginated.data;
-        initialNextCursor = paginated.nextCursor;
-        initialHasMore = paginated.hasMore;
+        currentPage = paginated.page;
+        totalPages = paginated.totalPages;
         totalCount = paginated.totalCount;
 
-        // Fetch sibling subcategory counts and parent total count for pills
-        const [parentCount, ...subCounts] = await Promise.all([
-          Product.countDocuments(buildProductFilter({ categorySlug: parentSlug, excludeSeo: true })),
-          ...(resolved.category.subcategories || []).map((sub: any) =>
-            Product.countDocuments(
-              buildProductFilter({
-                categorySlug: parentSlug,
-                subcategory: sub.name,
-                excludeSeo: true,
-              })
-            )
-          ),
-        ]);
-
-        parentTotalCount = parentCount;
-        subcategoriesWithCounts = (resolved.category.subcategories || []).map(
-          (sub: any, idx: number) => ({
-            name: sub.name,
-            slug: sub.slug || slugify(sub.name),
-            image: sub.image || '',
-            count: subCounts[idx],
-          })
+        const parentCategoryEntry = mainCategories.find(
+          (c: any) => c.slug?.toLowerCase() === parentSlug.toLowerCase()
         );
+        parentTotalCount = parentCategoryEntry?.count ?? totalCount;
+        subcategoriesWithCounts = (parentCategoryEntry?.subcategories || []).map((sub: any) => ({
+          name: sub.name,
+          slug: sub.slug,
+          image: sub.image || '',
+          count: sub.count || 0,
+        }));
       } else {
-        // Parent category
         categoryDisplayName = resolved.categoryName;
         const catSlug = resolved.categorySlug;
 
-        const paginated = await fetchCursorPaginatedProducts({
+        const paginated = await fetchPagePaginatedProducts({
           categorySlug: catSlug,
+          search: rawSearch,
+          sortBy,
+          page,
           limit: 16,
-          sortBy: 'featured',
           excludeSeo: true,
         });
 
+        if (page > paginated.totalPages) {
+          notFound();
+        }
+
         initialProducts = paginated.data;
-        initialNextCursor = paginated.nextCursor;
-        initialHasMore = paginated.hasMore;
+        currentPage = paginated.page;
+        totalPages = paginated.totalPages;
         totalCount = paginated.totalCount;
         parentTotalCount = totalCount;
 
-        // Fetch child subcategory counts for pills
-        const subCounts = await Promise.all(
-          (resolved.category.subcategories || []).map((sub: any) =>
-            Product.countDocuments(
-              buildProductFilter({
-                categorySlug: catSlug,
-                subcategory: sub.name,
-                excludeSeo: true,
-              })
-            )
-          )
+        const categoryEntry = mainCategories.find(
+          (c: any) => c.slug?.toLowerCase() === catSlug.toLowerCase()
         );
-
-        subcategoriesWithCounts = (resolved.category.subcategories || []).map(
-          (sub: any, idx: number) => ({
-            name: sub.name,
-            slug: sub.slug || slugify(sub.name),
-            image: sub.image || '',
-            count: subCounts[idx],
-          })
-        );
+        subcategoriesWithCounts = (categoryEntry?.subcategories || []).map((sub: any) => ({
+          name: sub.name,
+          slug: sub.slug,
+          image: sub.image || '',
+          count: sub.count || 0,
+        }));
       }
     } else {
-      // Fallback: check if products exist under this slug directly
-      const paginated = await fetchCursorPaginatedProducts({
+      const paginated = await fetchPagePaginatedProducts({
         categorySlug: cleanSlug,
+        search: rawSearch,
+        sortBy,
+        page,
         limit: 16,
-        sortBy: 'featured',
         excludeSeo: true,
       });
 
-      initialProducts = paginated.data;
-      initialNextCursor = paginated.nextCursor;
-      initialHasMore = paginated.hasMore;
-      totalCount = paginated.totalCount;
-      parentTotalCount = totalCount;
-
-      if (initialProducts.length === 0) {
+      if (paginated.totalCount === 0 || page > paginated.totalPages) {
         notFound();
       }
+
+      initialProducts = paginated.data;
+      currentPage = paginated.page;
+      totalPages = paginated.totalPages;
+      totalCount = paginated.totalCount;
+      parentTotalCount = totalCount;
     }
   } catch (err) {
     if ((err as any)?.digest?.includes('NEXT_NOT_FOUND')) {
@@ -434,7 +462,15 @@ export default async function CategoryPage({ params }: Props) {
     console.error(`Error loading category ${cleanSlug}:`, err);
   }
 
-  const canonicalUrl = `${siteUrl}/product-category/${cleanSlug}`;
+  const resolvedCanonicalSlug = resolved
+    ? resolved.type === 'subcategory'
+      ? resolved.subcategorySlug || resolved.categorySlug || cleanSlug
+      : resolved.categorySlug || cleanSlug
+    : cleanSlug;
+
+  const baseCanonicalUrl = `${siteUrl}/product-category/${resolvedCanonicalSlug}`;
+  const canonicalUrl =
+    !hasFilterOrSort && currentPage > 1 ? `${baseCanonicalUrl}?page=${currentPage}` : baseCanonicalUrl;
 
   // Structured Data (JSON-LD)
   const breadcrumbItems: any[] = [
@@ -490,7 +526,7 @@ export default async function CategoryPage({ params }: Props) {
       '@type': 'ItemList',
       itemListElement: initialProducts.map((prod: any, idx: number) => ({
         '@type': 'ListItem',
-        position: idx + 1,
+        position: (currentPage - 1) * 16 + idx + 1,
         url: `${siteUrl}/product/${prod.slug || prod._id}`,
         name: prod.name,
       })),
@@ -499,25 +535,20 @@ export default async function CategoryPage({ params }: Props) {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
-      />
+      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={collectionJsonLd} />
       <CategoryClientPage
         categorySlug={resolved?.categorySlug || cleanSlug}
         categoryName={categoryDisplayName}
         categoryDescription={categoryDescription}
         initialProducts={initialProducts}
-        initialNextCursor={initialNextCursor}
-        initialHasMore={initialHasMore}
+        initialPage={currentPage}
+        initialTotalPages={totalPages}
         initialTotalCount={totalCount}
+        initialSort={sortBy}
         isSubcategory={resolved?.type === 'subcategory'}
         subcategoryName={resolved?.subcategoryName}
-        currentSlug={cleanSlug}
+        currentSlug={resolvedCanonicalSlug}
         parentCategory={
           resolved?.parentCategory
             ? {
@@ -534,6 +565,8 @@ export default async function CategoryPage({ params }: Props) {
             : undefined
         }
         subcategories={subcategoriesWithCounts}
+        categories={mainCategories}
+        storeSettings={storeSettings}
       />
     </>
   );

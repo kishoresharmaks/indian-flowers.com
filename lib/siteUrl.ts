@@ -29,6 +29,9 @@ export function resolveSiteUrl(host?: string | null) {
 
 /** Builds absolute SEO URLs from the configured canonical domain or an allowed public host. */
 export function getSiteUrl() {
-  const requestHeaders = headers();
-  return resolveSiteUrl(requestHeaders.get('x-forwarded-host') || requestHeaders.get('host'));
+  if (process.env.SEO_USE_REQUEST_HOST === 'true') {
+    const requestHeaders = headers();
+    return resolveSiteUrl(requestHeaders.get('x-forwarded-host') || requestHeaders.get('host'));
+  }
+  return resolveSiteUrl(null);
 }

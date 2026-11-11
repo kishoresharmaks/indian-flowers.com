@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import connectToDatabase from '@/lib/db';
 import Product, { IProduct } from '@/models/Product';
 import { resolveCategorySlug } from '@/lib/categoryResolver';
 
@@ -25,6 +26,25 @@ export interface PaginatedResult<T = any> {
   nextCursor: string | null;
   hasMore: boolean;
   totalCount: number;
+}
+
+export interface PagePaginateOptions {
+  categorySlug?: string;
+  subcategory?: string;
+  search?: string;
+  sortBy?: SortOption;
+  page?: number;
+  limit?: number;
+  excludeSeo?: boolean;
+  includeInactive?: boolean;
+}
+
+export interface PagePaginatedResult<T = any> {
+  data: T[];
+  page: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
 }
 
 type ProductFilterOptions = Pick<
@@ -186,6 +206,7 @@ export async function fetchCursorPaginatedProducts({
   excludeSeo = true,
   includeInactive = false,
 }: PaginateOptions): Promise<PaginatedResult> {
+  await connectToDatabase();
   const safeLimit = Math.min(Math.max(1, Number(limit) || 16), 48);
   const { sortField, isAscending, mongoSort } = getSortConfig(sortBy);
 
@@ -283,5 +304,55 @@ export async function fetchCursorPaginatedProducts({
     nextCursor,
     hasMore,
     totalCount,
+  };
+}
+
+/**
+ * Executes deterministic page-numbered (?page=N) SSR pagination on the Product collection
+ */
+export async function fetchPagePaginatedProducts({
+  categorySlug,
+  subcategory,
+  search,
+  sortBy = 'featured',
+  page = 1,
+  limit = 16,
+  excludeSeo = true,
+  includeInactive = false,
+}: PagePaginateOptions): Promise<PagePaginatedResult> {
+  await connectToDatabase();
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 16), 48);
+  const safePage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
+  const { mongoSort } = getSortConfig(sortBy);
+
+  const canonicalSlug = categorySlug ? await resolveCategorySlug(categorySlug) : undefined;
+  const baseConditions = buildProductBaseConditions({
+    categorySlug: canonicalSlug || categorySlug,
+    subcategory,
+    search,
+    excludeSeo,
+    includeInactive,
+  });
+
+  const finalQuery = baseConditions.length > 0 ? { $and: baseConditions } : {};
+  const skip = (safePage - 1) * safeLimit;
+
+  const [rawProducts, totalCount] = await Promise.all([
+    Product.find(finalQuery)
+      .sort(mongoSort as any)
+      .skip(skip)
+      .limit(safeLimit)
+      .lean(),
+    Product.countDocuments(finalQuery),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / safeLimit));
+
+  return {
+    data: JSON.parse(JSON.stringify(rawProducts)),
+    page: safePage,
+    limit: safeLimit,
+    totalCount,
+    totalPages,
   };
 }
