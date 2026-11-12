@@ -10,6 +10,7 @@ import { getSiteUrl } from '@/lib/siteUrl';
 import { fetchPagePaginatedProducts, SortOption } from '@/lib/cursorPagination';
 import { buildMetadata, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
+import { buildFaqPageJsonLd, getGeoFaqsForContext } from '@/lib/geoContent';
 
 interface Props {
   params: { slug: string };
@@ -533,10 +534,17 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     },
   };
 
+  const categoryFaqs = getGeoFaqsForContext({
+    categorySlug: resolvedCanonicalSlug,
+    categoryName: categoryDisplayName,
+  });
+  const faqJsonLd = buildFaqPageJsonLd(categoryFaqs, canonicalUrl);
+
   return (
     <>
       <JsonLd data={breadcrumbJsonLd} />
       <JsonLd data={collectionJsonLd} />
+      <JsonLd data={faqJsonLd} />
       <CategoryClientPage
         categorySlug={resolved?.categorySlug || cleanSlug}
         categoryName={categoryDisplayName}

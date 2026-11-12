@@ -169,8 +169,32 @@ export default async function ProductPage({ params }: Props) {
         : fallbackImage;
 
       const canonicalProductUrl = `${siteUrl}/product/${product.slug || product._id}`;
-      const categoryUrl = product.categorySlug
-        ? `${siteUrl}/product-category/${product.categorySlug}`
+
+      // Resolve Breadcrumb category URL against live categories/subcategories so legacy slugs (e.g. "future-products") never 404
+      const rawCatSlug = (product.categorySlug || '').toString().toLowerCase().trim();
+      const rawCatName = (product.category || '').toString().toLowerCase().trim();
+      let matchedCategorySlug = '';
+      for (const c of storeCategories || []) {
+        const cSlug = (c?.slug || '').toLowerCase().trim();
+        const cName = (c?.name || '').toLowerCase().trim();
+        if (rawCatSlug && cSlug === rawCatSlug) {
+          matchedCategorySlug = c.slug;
+          break;
+        }
+        const subMatch = (c?.subcategories || []).find(
+          (s: any) => rawCatSlug && (s?.slug || '').toLowerCase().trim() === rawCatSlug
+        );
+        if (subMatch) {
+          matchedCategorySlug = subMatch.slug;
+          break;
+        }
+        if (rawCatName && cName === rawCatName && c?.slug) {
+          matchedCategorySlug = c.slug;
+          break;
+        }
+      }
+      const categoryUrl = matchedCategorySlug
+        ? `${siteUrl}/product-category/${matchedCategorySlug}`
         : `${siteUrl}/shop`;
 
       const priceValidUntil = `${new Date().getFullYear()}-12-31`;
@@ -189,8 +213,8 @@ export default async function ProductPage({ params }: Props) {
           '@type': 'ShippingDeliveryTime',
           handlingTime: {
             '@type': 'QuantitativeValue',
-            minValue: 0,
-            maxValue: 1,
+            minValue: 7,
+            maxValue: 10,
             unitCode: 'd',
           },
           transitTime: {
@@ -278,6 +302,22 @@ export default async function ProductPage({ params }: Props) {
         };
       }
 
+      const numericRating = Number(product.rating);
+      const numericReviewsCount = Number(product.reviewsCount);
+      const productAggregateRating =
+        Number.isFinite(numericRating) &&
+        numericRating > 0 &&
+        Number.isFinite(numericReviewsCount) &&
+        numericReviewsCount > 0
+          ? {
+              '@type': 'AggregateRating',
+              ratingValue: numericRating.toFixed(1),
+              reviewCount: Math.round(numericReviewsCount),
+              bestRating: '5',
+              worstRating: '1',
+            }
+          : undefined;
+
       productJsonLd = {
         '@context': 'https://schema.org',
         '@type': 'Product',
@@ -294,6 +334,7 @@ export default async function ProductPage({ params }: Props) {
         },
         category: product.category || 'Fresh Indian Flowers',
         ...(offersSchema ? { offers: offersSchema } : {}),
+        ...(productAggregateRating ? { aggregateRating: productAggregateRating } : {}),
       };
 
       breadcrumbJsonLd = {

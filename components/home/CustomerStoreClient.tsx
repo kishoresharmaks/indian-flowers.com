@@ -21,6 +21,7 @@ import { IDeliveryMode, DEFAULT_DELIVERY_MODES } from '@/lib/delivery';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import EventDeliveryChecker from '@/components/home/EventDeliveryChecker';
 import CustomerReviewsSection from '@/components/home/CustomerReviewsSection';
+import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import type { ReviewItem } from '@/lib/defaultReviews';
 import type { PublicStorefrontSettings } from '@/lib/storefrontData';
 
@@ -1942,6 +1943,11 @@ export default function CustomerStoreClient({
       {/* 8. CUSTOMER REVIEWS & DEVOTIONAL TESTIMONIALS */}
       <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 480px' }}>
         <CustomerReviewsSection initialReviews={initialReviews} />
+      </div>
+
+      {/* 8.5. COLD-CHAIN COMPARISON TABLES & ANSWER-FIRST FAQs */}
+      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 640px' }}>
+        <GeoFaqAndComparisonSection variant="home" contactPhone={contactPhone} />
       </div>
       </main>
 

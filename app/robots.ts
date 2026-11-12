@@ -3,6 +3,15 @@ import { getSiteUrl } from '@/lib/siteUrl';
 
 export const dynamic = 'force-dynamic';
 
+const PRIVATE_ROUTES = [
+  '/admin/',
+  '/api/',
+  '/account',
+  '/setup',
+  '/login',
+  '/register',
+];
+
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = getSiteUrl();
 
@@ -22,28 +31,16 @@ export default function robots(): MetadataRoute.Robots {
           '/product-category/',
           '/images/',
           '/decorations/',
+          '/llms.txt',
+          '/llms-full.txt',
         ],
-        disallow: [
-          '/admin/',
-          '/api/',
-          '/account',
-          '/setup',
-          '/login',
-          '/register',
-        ],
+        disallow: PRIVATE_ROUTES,
       },
       // ── Googlebot override: full access minus auth/admin ──
       {
         userAgent: 'Googlebot',
         allow: '/',
-        disallow: [
-          '/admin/',
-          '/api/',
-          '/account',
-          '/setup',
-          '/login',
-          '/register',
-        ],
+        disallow: PRIVATE_ROUTES,
       },
       // ── AI training crawlers: block training, allow search citability ──
       // GPTBot = OpenAI model training only (not ChatGPT Search — see OAI-SearchBot).
@@ -55,6 +52,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: 'OAI-SearchBot',
         allow: ['/'],
+        disallow: PRIVATE_ROUTES,
       },
       // ClaudeBot = Anthropic training only (not Claude search — see Claude-SearchBot).
       {
@@ -65,11 +63,13 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: 'Claude-SearchBot',
         allow: ['/'],
+        disallow: PRIVATE_ROUTES,
       },
       // PerplexityBot = Perplexity search index (not model training) — allow.
       {
         userAgent: 'PerplexityBot',
         allow: ['/'],
+        disallow: PRIVATE_ROUTES,
       },
       // Google-Extended = Gemini training/grounding opt-out (no effect on Search ranking).
       {

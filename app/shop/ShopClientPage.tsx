@@ -8,6 +8,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
+import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
 import { PublicStorefrontSettings } from '@/lib/storefrontData';
 import {
@@ -809,6 +810,11 @@ export default function ShopClientPage({
           </div>
         </div>
       </main>
+
+      <GeoFaqAndComparisonSection
+        variant="shop"
+        contactPhone={storeSettings?.contactPhone}
+      />
 
       <FloatingCartBar
         cartItemCount={cartItemCount}

@@ -171,6 +171,7 @@ function buildRootSchemaGraph(siteUrl: string) {
           name: "United States",
         },
         sameAs: [
+          "https://theindianflowers.com",
           SOCIAL_LINKS_DEFAULT.facebook,
           SOCIAL_LINKS_DEFAULT.instagram,
           SOCIAL_LINKS_DEFAULT.youtube,

@@ -7,6 +7,7 @@ import { getSiteUrl } from '@/lib/siteUrl';
 import { fetchPagePaginatedProducts, SortOption } from '@/lib/cursorPagination';
 import { buildMetadata } from '@/lib/seo';
 import { getPublicStorefrontSettings, getStorefrontCategories } from '@/lib/storefrontData';
+import { buildFaqPageJsonLd, DEFAULT_STORE_FAQS } from '@/lib/geoContent';
 
 export const dynamic = 'force-dynamic';
 
@@ -226,9 +227,12 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     ],
   };
 
+  const faqJsonLd = buildFaqPageJsonLd(DEFAULT_STORE_FAQS, canonicalShopUrl);
+
   return (
     <>
       <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={faqJsonLd} />
       <Suspense fallback={<div className="min-h-screen bg-[#FAF9F6] animate-pulse" />}>
         <ShopClientPage
           initialProducts={initialProducts}

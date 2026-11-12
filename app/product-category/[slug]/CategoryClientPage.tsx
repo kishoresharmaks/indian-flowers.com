@@ -7,6 +7,7 @@ import Header, { HeaderCategoryItem } from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
+import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
 import { PublicStorefrontSettings } from '@/lib/storefrontData';
 import { ChevronLeft, ChevronRight, ArrowUpDown, Sparkles, ShoppingBag } from 'lucide-react';
@@ -557,6 +558,13 @@ export default function CategoryClientPage({
           </div>
         )}
       </main>
+
+      <GeoFaqAndComparisonSection
+        variant="category"
+        categorySlug={currentSlug || categorySlug}
+        categoryName={categoryName}
+        contactPhone={storeSettings?.contactPhone}
+      />
 
       <FloatingCartBar
         cartItemCount={cartItemCount}
