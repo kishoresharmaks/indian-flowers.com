@@ -64,7 +64,7 @@ export default function WishlistDrawer({
       />
 
       {/* True Full-Height Edge-to-Edge Slide-Over Panel */}
-      <aside
+      <div
         className={`fixed inset-y-0 right-0 h-full w-full max-w-md sm:max-w-[450px] bg-white shadow-[-16px_0_48px_rgba(0,0,0,0.22)] z-[1000] flex flex-col transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
@@ -295,7 +295,7 @@ export default function WishlistDrawer({
             )}
           </div>
         )}
-      </aside>
+      </div>
     </>
   );
 }

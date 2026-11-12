@@ -202,7 +202,7 @@ export default function Header({
   const [internalCategories, setInternalCategories] = useState<HeaderCategoryItem[]>([]);
   const [isScrolled, setIsScrolled] = useState(false);
 
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const navContainerRef = useRef<HTMLElement>(null);
 
@@ -964,7 +964,7 @@ export default function Header({
         aria-hidden="true"
       />
 
-      <aside
+      <div
         ref={drawerRef}
         role="dialog"
         aria-modal={isMobileMenuOpen ? 'true' : undefined}
@@ -1271,7 +1271,7 @@ export default function Header({
 
           <div className="h-10 pb-[env(safe-area-inset-bottom)]" />
         </div>
-      </aside>
+      </div>
     </>
   );
 }

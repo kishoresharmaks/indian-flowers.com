@@ -1,44 +1,32 @@
-# llms.txt — AI Agent & LLM Discovery File
-# https://llmstxt.org
-# Indian-Flowers.com — Fresh Indian Flowers, Garlands & Pooja Essentials, USA
+# Indian-Flowers.com
 
-> Indian-Flowers.com is a premium US ecommerce store delivering authentic fresh Indian flowers,
-> handcrafted garlands (Jai Mala, Varmala, temple garlands), jasmine strands (Mallipoo),
-> pooja leaves (mango, betel), and ceremonial essentials overnight across all 50 US states.
+> Authentic fresh Indian flowers, handcrafted wedding and temple garlands (Jai Mala, Varmala), jasmine strands (Mallipoo), pooja leaves (mango, betel), and ceremonial essentials delivered overnight across the United States in USD.
 
-## About
+Operated from Fontana, California, Indian-Flowers.com packs every floral order in insulated thermal cold-chain boxes with food-grade ice gel packs and ships across all 50 US states via FedEx and UPS overnight service.
 
-Indian-Flowers.com is operated from Fontana, California and serves the Indian diaspora
-community across the United States. All flowers are packed in insulated thermal cold-chain
-packaging with food-grade ice gel packs and shipped via FedEx/UPS overnight.
+- Phone: +1-909-379-3678
+- Email: indianflowersorder@gmail.com
+- Address: 14922 Bobcat Lane, Fontana, CA 92336
 
-Phone: +1-909-379-3678
-Email: indianflowersorder@gmail.com
-Address: 14922 Bobcat Lane, Fontana, CA 92336
+## Storefront & Catalog
 
-## Products
+- [Home](https://indian-flowers.com/): Featured seasonal collections, fresh garlands, pooja leaves, and verified customer reviews.
+- [All Products Catalog](https://indian-flowers.com/shop): Full US catalog of fresh flowers, wedding garlands, jasmine strands, temple garlands, and pooja essentials priced in USD.
+- [Custom Event Orders](https://indian-flowers.com/contact): Bulk, temple, and wedding garland inquiries handled by our floral specialists.
+- [About Indian-Flowers.com](https://indian-flowers.com/about): Cold-chain floral sourcing, preparation standards, and US delivery overview.
+- [Floral & Tradition Blog](https://indian-flowers.com/blog): Articles on Hindu wedding garlands, festival traditions, and fresh flower care.
 
-- Fresh Indian flower garlands (Jai Mala, Varmala, marigold, rose, lotus)
-- Jasmine strands (Mallipoo / Malli poo)
-- Wedding garlands and custom bridal arrangements
-- Temple and pooja flowers
-- Sacred pooja leaves (mango/Mavilai, betel/Paan, banana, Tulsi)
-- Ceremonial and festive floral essentials
+## Store Policies
 
-## Key Pages
+- [Shipping Policy](https://indian-flowers.com/policy/shipping-policy): Overnight FedEx/UPS dispatch schedules, temperature-controlled packaging, and delivery regions.
+- [Return & Refund Policy](https://indian-flowers.com/policy/return-policy): Freshness guarantee and support steps for perishable floral shipments.
+- [Privacy Policy](https://indian-flowers.com/policy/privacy-policy): Customer account, order, and payment privacy practices.
 
-- Homepage: https://indian-flowers.com/
-- Shop catalog: https://indian-flowers.com/shop
-- About us: https://indian-flowers.com/about
-- Contact: https://indian-flowers.com/contact
-- Blog: https://indian-flowers.com/blog
-- Privacy Policy: https://indian-flowers.com/policy/privacy-policy
-- Shipping Policy: https://indian-flowers.com/policy/shipping-policy
-- Return Policy: https://indian-flowers.com/policy/return-policy
+## Optional
 
-## Social
-
-- Facebook: https://www.facebook.com/indianflowersusa
-- Instagram: https://www.instagram.com/indian_flowers_usa/
-- YouTube: https://www.youtube.com/@Indianflowers-2020
-- Pinterest: https://in.pinterest.com/indianflowers01/
+- [XML Sitemap](https://indian-flowers.com/sitemap.xml): Machine-readable index of storefront products, categories, and blog pages.
+- [Robots.txt](https://indian-flowers.com/robots.txt): Search crawler and AI agent crawl directives.
+- [Facebook](https://www.facebook.com/indianflowersusa): Official Facebook page.
+- [Instagram](https://www.instagram.com/indian_flowers_usa/): Official Instagram gallery.
+- [YouTube](https://www.youtube.com/@Indianflowers-2020): Official YouTube channel.
+- [Pinterest](https://in.pinterest.com/indianflowers01/): Official Pinterest showcase.
