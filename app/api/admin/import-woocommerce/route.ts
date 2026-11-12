@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
@@ -328,6 +329,13 @@ export async function POST(request: NextRequest) {
       } catch (itemErr: any) {
         console.error(`Error importing product ${item.name || item.id}:`, itemErr.message);
       }
+    }
+
+    if (createdCount + updatedCount > 0) {
+      try {
+        revalidatePath('/');
+        revalidatePath('/shop');
+      } catch {}
     }
 
     return NextResponse.json({

@@ -1606,10 +1606,17 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 };
 
   // Helper to upload image file to disk storage instead of storing Base64 in MongoDB
-  const uploadAdminImage = async (file: File, folder: string = 'products'): Promise<string> => {
+  const uploadAdminImage = async (
+    file: File,
+    folder: string = 'products',
+    variant?: 'desktop' | 'mobile'
+  ): Promise<string> => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('folder', folder);
+    if (variant) {
+      formData.append('variant', variant);
+    }
     const res = await adminFetch('/api/upload', {
       method: 'POST',
       body: formData,
@@ -1643,11 +1650,11 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
 
         if (width < 1400) {
           warning = `Resolution is lower than recommended (${width}×${height}px). Desktop banners should be at least 1400px wide (1920×650px recommended) to avoid blurriness on Retina/HD displays.`;
-        } else if (ratio < 2.0) {
+        } else if (ratio < 2.6) {
           const cropPct = Math.round((1 - ratio / 2.95) * 100);
-          warning = `Aspect ratio is tall (${ratio}:1, ${width}×${height}px). The storefront hero uses a panoramic wide ratio (~2.95:1), so approximately ${cropPct}% of the top and bottom will be cropped off.`;
-        } else if (ratio > 3.6) {
-          warning = `Aspect ratio is very narrow (${ratio}:1, ${width}×${height}px). Recommended panoramic ratio is ~2.95:1 (1920×650px).`;
+          warning = `Aspect ratio is tall (${ratio}:1, ${width}×${height}px). The storefront hero uses a panoramic wide ratio (~2.95:1 / 1920×650), so approximately ${cropPct}% of the top and bottom will be cropped off.`;
+        } else if (ratio > 3.3) {
+          warning = `Aspect ratio is too wide (${ratio}:1, ${width}×${height}px). Recommended panoramic ratio is ~2.95:1 (1920×650px) to avoid side cropping.`;
         } else {
           isOptimal = true;
         }
@@ -1657,10 +1664,12 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         let warning: string | undefined;
         let isOptimal = false;
 
-        if (ratio > 1.3) {
-          warning = `Image is landscape (${ratio}:1, ${width}×${height}px). On mobile phones, a portrait/vertical image (~750×850px, 0.88:1) displays much better without shrinking text or leaving empty borders.`;
-        } else if (width < 600) {
-          warning = `Resolution is low (${width}×${height}px). Recommended mobile banner width is at least 750px for sharp display on mobile phones.`;
+        if (ratio > 1.05) {
+          warning = `Image is too wide (${ratio}:1, ${width}×${height}px). The mobile hero frame uses a portrait 750×850 ratio (0.88:1), so sides will be cropped.`;
+        } else if (ratio < 0.72) {
+          warning = `Image is too tall (${ratio}:1, ${width}×${height}px). The mobile hero frame uses 750×850 (0.88:1), so top and bottom edges will be cropped.`;
+        } else if (width < 700) {
+          warning = `Resolution is low (${width}×${height}px). Recommended mobile banner size is 750×850px for sharp display on mobile phones.`;
         } else {
           isOptimal = true;
         }
@@ -1731,15 +1740,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleBannerImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const previewUrl = URL.createObjectURL(file);
       try {
-        const previewUrl = URL.createObjectURL(file);
         setBannerImagePreview(previewUrl);
         checkBannerResolution(previewUrl, 'desktop', setNewBannerResolution);
-        const uploadedUrl = await uploadAdminImage(file, 'banners');
+        const uploadedUrl = await uploadAdminImage(file, 'banners', 'desktop');
         setNewBannerImage(uploadedUrl);
+        setBannerImagePreview(uploadedUrl);
+        checkBannerResolution(uploadedUrl, 'desktop', setNewBannerResolution);
       } catch (err: any) {
         console.error('Banner image upload failed', err);
         alert(err.message || 'Banner upload failed');
+      } finally {
+        URL.revokeObjectURL(previewUrl);
       }
     }
   };
@@ -1748,15 +1761,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleBannerMobileImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const previewUrl = URL.createObjectURL(file);
       try {
-        const previewUrl = URL.createObjectURL(file);
         setBannerMobileImagePreview(previewUrl);
         checkBannerResolution(previewUrl, 'mobile', setNewBannerMobileResolution);
-        const uploadedUrl = await uploadAdminImage(file, 'banners');
+        const uploadedUrl = await uploadAdminImage(file, 'banners', 'mobile');
         setNewBannerMobileImage(uploadedUrl);
+        setBannerMobileImagePreview(uploadedUrl);
+        checkBannerResolution(uploadedUrl, 'mobile', setNewBannerMobileResolution);
       } catch (err: any) {
         console.error('Banner mobile image upload failed', err);
         alert(err.message || 'Mobile banner upload failed');
+      } finally {
+        URL.revokeObjectURL(previewUrl);
       }
     }
   };
@@ -1764,15 +1781,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleEditBannerImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const previewUrl = URL.createObjectURL(file);
       try {
-        const previewUrl = URL.createObjectURL(file);
         setEditBannerImagePreview(previewUrl);
         checkBannerResolution(previewUrl, 'desktop', setEditBannerResolution);
-        const uploadedUrl = await uploadAdminImage(file, 'banners');
+        const uploadedUrl = await uploadAdminImage(file, 'banners', 'desktop');
         setEditBannerImage(uploadedUrl);
+        setEditBannerImagePreview(uploadedUrl);
+        checkBannerResolution(uploadedUrl, 'desktop', setEditBannerResolution);
       } catch (err: any) {
         console.error('Edit banner image upload failed', err);
         alert(err.message || 'Banner upload failed');
+      } finally {
+        URL.revokeObjectURL(previewUrl);
       }
     }
   };
@@ -1780,15 +1801,19 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
   const handleEditBannerMobileImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const previewUrl = URL.createObjectURL(file);
       try {
-        const previewUrl = URL.createObjectURL(file);
         setEditBannerMobileImagePreview(previewUrl);
         checkBannerResolution(previewUrl, 'mobile', setEditBannerMobileResolution);
-        const uploadedUrl = await uploadAdminImage(file, 'banners');
+        const uploadedUrl = await uploadAdminImage(file, 'banners', 'mobile');
         setEditBannerMobileImage(uploadedUrl);
+        setEditBannerMobileImagePreview(uploadedUrl);
+        checkBannerResolution(uploadedUrl, 'mobile', setEditBannerMobileResolution);
       } catch (err: any) {
         console.error('Edit mobile banner image upload failed', err);
         alert(err.message || 'Mobile banner upload failed');
+      } finally {
+        URL.revokeObjectURL(previewUrl);
       }
     }
   };
@@ -5940,7 +5965,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   {bannerImagePreview && (
                     <div className="p-3 rounded-2xl bg-[#FFFCFB] border border-[#E8EDF2] max-w-xl mt-2">
                       <span className="text-[11px] font-bold text-[#64748B] block mb-2 uppercase">Desktop Slide Preview:</span>
-                      <div className="relative aspect-video rounded-xl overflow-hidden border border-[#E8EDF2] bg-slate-100 max-h-48">
+                      <div className="relative aspect-[1920/650] rounded-xl overflow-hidden border border-[#E8EDF2] bg-slate-100">
                         <img
                           src={bannerImagePreview}
                           alt="Desktop Banner Preview"
@@ -6058,7 +6083,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   >
                     <div>
                       {/* Image Preview with Slide Order Pill */}
-                      <div className="relative aspect-video bg-[#FFF8F5] overflow-hidden">
+                      <div className="relative aspect-[1920/650] bg-[#FFF8F5] overflow-hidden">
                         <img
                           src={sanitizeImageUrl(b.image)}
                           alt={b.title}
@@ -8998,7 +9023,7 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                   {editBannerImagePreview && (
                     <div className="p-3 rounded-2xl bg-[#FFFCFB] border border-[#E8EDF2] mt-2">
                       <span className="text-[11px] font-bold text-[#64748B] block mb-2 uppercase">Desktop Image Preview:</span>
-                      <div className="relative aspect-video rounded-xl overflow-hidden border border-[#E8EDF2] bg-slate-100 max-h-48">
+                      <div className="relative aspect-[1920/650] rounded-xl overflow-hidden border border-[#E8EDF2] bg-slate-100">
                         <img
                           src={editBannerImagePreview}
                           alt="Desktop Banner Preview"

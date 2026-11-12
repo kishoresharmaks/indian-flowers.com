@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import MobileBottomNav from './MobileBottomNav';
-import CartDrawer from './CartDrawer';
-import WishlistDrawer from './WishlistDrawer';
 import ItemAddedNotification, { dispatchItemAdded } from './ItemAddedNotification';
 import { Product } from './ProductCard';
+
+const CartDrawer = dynamic(() => import('./CartDrawer'), { ssr: false });
+const WishlistDrawer = dynamic(() => import('./WishlistDrawer'), { ssr: false });
 
 interface CartItem {
   product: {
@@ -348,29 +350,29 @@ export default function StorefrontGlobalNav() {
       />
 
       {/* Standalone Pages Global Cart & Wishlist Drawers (for /about, /product, /account, /policy) */}
-      {!isHomePage && (
-        <>
-          <CartDrawer
-            isOpen={isCartOpen}
-            onClose={() => setIsCartOpen(false)}
-            onCheckout={handleCheckout}
-            items={cartItems}
-            onUpdateQuantity={handleUpdateQuantity}
-            onRemove={handleRemoveItem}
-            subtotal={subtotal}
-            gstTotal={gstTotal}
-            grandTotal={grandTotal}
-          />
+      {!isHomePage && isCartOpen && (
+        <CartDrawer
+          isOpen={isCartOpen}
+          onClose={() => setIsCartOpen(false)}
+          onCheckout={handleCheckout}
+          items={cartItems}
+          onUpdateQuantity={handleUpdateQuantity}
+          onRemove={handleRemoveItem}
+          subtotal={subtotal}
+          gstTotal={gstTotal}
+          grandTotal={grandTotal}
+        />
+      )}
 
-          <WishlistDrawer
-            isOpen={isWishlistOpen}
-            onClose={() => setIsWishlistOpen(false)}
-            items={wishlistItems}
-            cartProductIds={cartItems.map((c) => c.product._id)}
-            onRemoveFromWishlist={handleRemoveFromWishlist}
-            onAddToCart={handleAddWishlistToCart}
-          />
-        </>
+      {!isHomePage && isWishlistOpen && (
+        <WishlistDrawer
+          isOpen={isWishlistOpen}
+          onClose={() => setIsWishlistOpen(false)}
+          items={wishlistItems}
+          cartProductIds={cartItems.map((c) => c.product._id)}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onAddToCart={handleAddWishlistToCart}
+        />
       )}
     </>
   );

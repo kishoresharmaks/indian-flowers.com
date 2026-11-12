@@ -189,7 +189,7 @@ export default function CategoryCard({
       href={categoryHref}
       data-category-card
       onClick={onClick}
-      className={`group/card relative flex flex-col justify-between overflow-hidden rounded-2xl sm:rounded-3xl border transition-all duration-300 text-left cursor-pointer select-none snap-center sm:snap-start bg-gradient-to-b ${
+      className={`group/card relative flex flex-col justify-between overflow-hidden rounded-2xl sm:rounded-3xl border transition-all duration-300 text-left cursor-pointer select-none bg-gradient-to-b ${
         theme.bgGradient
       } ${theme.borderColor} ${theme.hoverBorder} ${
         isSelected

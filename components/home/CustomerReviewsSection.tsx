@@ -25,6 +25,7 @@ export default function CustomerReviewsSection({ initialReviews }: CustomerRevie
   );
   const [loading, setLoading] = useState(!hasInitialReviews);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [snapEnabled, setSnapEnabled] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,7 +147,9 @@ export default function CustomerReviewsSection({ initialReviews }: CustomerRevie
         {/* Reviews Cards Scrollable Row / Grid */}
         <div
           ref={scrollContainerRef}
-          className="flex gap-4 sm:gap-6 overflow-x-auto pb-4 pt-1 scroll-smooth snap-x snap-mandatory no-scrollbar"
+          onTouchStart={() => !snapEnabled && setSnapEnabled(true)}
+          onPointerDown={() => !snapEnabled && setSnapEnabled(true)}
+          className={`flex gap-4 sm:gap-6 overflow-x-auto pb-4 pt-1 scroll-smooth ${snapEnabled ? 'snap-x snap-proximity' : ''} no-scrollbar`}
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {reviews.map((rev, index) => {
@@ -161,7 +164,7 @@ export default function CustomerReviewsSection({ initialReviews }: CustomerRevie
             return (
               <div
                 key={rev._id || index}
-                className="w-[300px] sm:w-[350px] lg:w-[380px] shrink-0 snap-start bg-white rounded-3xl p-6 sm:p-7 border border-emerald-900/10 shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative group"
+                className={`w-[300px] sm:w-[350px] lg:w-[380px] shrink-0 ${snapEnabled ? 'snap-start' : ''} bg-white rounded-3xl p-6 sm:p-7 border border-emerald-900/10 shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative group`}
               >
                 {/* Decorative Quote Watermark */}
                 <Quote className="w-10 h-10 text-emerald-900/5 absolute top-5 right-5 pointer-events-none" />

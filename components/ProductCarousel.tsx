@@ -37,48 +37,47 @@ export default function ProductCarousel({
   className = '',
 }: ProductCarouselProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
-
-  const checkScroll = React.useCallback(() => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      const el = trackRef.current;
-      if (!el) return;
-      const { scrollLeft, scrollWidth, clientWidth } = el;
-      const nextLeft = scrollLeft > 10;
-      const nextRight = scrollLeft < scrollWidth - clientWidth - 10;
-      setCanScrollLeft((prev) => (prev !== nextLeft ? nextLeft : prev));
-      setCanScrollRight((prev) => (prev !== nextRight ? nextRight : prev));
-    });
-  }, []);
+  const [canScrollRight, setCanScrollRight] = useState(products.length > 1);
+  const [snapEnabled, setSnapEnabled] = useState(false);
 
   useEffect(() => {
-    // Defer initial layout geometry read to avoid forced synchronous reflow during page boot
-    const idleId = typeof window !== 'undefined' && 'requestIdleCallback' in window
-      ? (window as any).requestIdleCallback(() => checkScroll(), { timeout: 1500 })
-      : setTimeout(() => checkScroll(), 600);
-
     const track = trackRef.current;
-    if (track) {
-      track.addEventListener('scroll', checkScroll, { passive: true });
+    if (!track || typeof IntersectionObserver === 'undefined') return;
+
+    // Last card is either the Shop-All card or the final product card (before the mobile spacer)
+    const childCount = track.children.length;
+    const firstEl = track.firstElementChild;
+    const lastCardEl =
+      childCount >= 2 ? track.children[childCount - 2] : track.lastElementChild;
+    if (!firstEl || !lastCardEl) return;
+
+    // IntersectionObserver avoids synchronous scrollLeft/scrollWidth/clientWidth forced reflows during boot
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === firstEl) {
+            setCanScrollLeft(!entry.isIntersecting);
+          }
+          if (entry.target === lastCardEl) {
+            setCanScrollRight(!entry.isIntersecting);
+          }
+        }
+      },
+      { root: track, threshold: 0.92 }
+    );
+
+    observer.observe(firstEl);
+    if (lastCardEl !== firstEl) {
+      observer.observe(lastCardEl);
+    } else {
+      setCanScrollRight(false);
     }
-    window.addEventListener('resize', checkScroll, { passive: true });
 
     return () => {
-      if (typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
-        (window as any).cancelIdleCallback(idleId);
-      } else {
-        clearTimeout(idleId);
-      }
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (track) {
-        track.removeEventListener('scroll', checkScroll);
-      }
-      window.removeEventListener('resize', checkScroll);
+      observer.disconnect();
     };
-  }, [checkScroll, products.length]);
+  }, [products.length, categorySlug, showShopAll]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     const el = trackRef.current;
@@ -172,18 +171,19 @@ export default function ProductCarousel({
       {/* 2-Column Mobile Grid Carousel Track (calc(50% - 6px) matches 2 cards per view on mobile!) */}
       <div
         ref={trackRef}
-        onScroll={checkScroll}
         tabIndex={0}
         role="region"
         aria-label={`${title} product carousel`}
-        className="flex items-stretch gap-2.5 sm:gap-4 lg:gap-5 overflow-x-auto scrollbar-none snap-x snap-mandatory pt-1 pb-4 -mx-1 px-1 sm:mx-0 sm:px-0 focus:outline-none scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        onTouchStart={() => !snapEnabled && setSnapEnabled(true)}
+        onPointerDown={() => !snapEnabled && setSnapEnabled(true)}
+        className={`flex items-stretch gap-2.5 sm:gap-4 lg:gap-5 overflow-x-auto scrollbar-none ${snapEnabled ? 'snap-x snap-proximity' : ''} pt-1 pb-4 -mx-1 px-1 sm:mx-0 sm:px-0 focus:outline-none scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}
       >
         {products.map((product) => {
           const isWishlisted = wishlist.some((w) => w._id === product._id);
           return (
             <div
               key={product._id}
-              className="w-[calc(50%-5px)] xs:w-[calc(50%-6px)] sm:w-[calc(50%-8px)] md:w-[calc(33.333%-11px)] lg:w-[calc(25%-15px)] 2xl:w-[calc(20%-16px)] shrink-0 snap-start flex flex-col"
+              className={`w-[calc(50%-5px)] xs:w-[calc(50%-6px)] sm:w-[calc(50%-8px)] md:w-[calc(33.333%-11px)] lg:w-[calc(25%-15px)] 2xl:w-[calc(20%-16px)] shrink-0 ${snapEnabled ? 'snap-start' : ''} flex flex-col`}
             >
               <ProductCard
                 product={product}
@@ -198,7 +198,7 @@ export default function ProductCarousel({
 
         {/* View All Collection Card at the End of Carousel Track */}
         {categorySlug && showShopAll && (
-          <div className="w-[calc(50%-5px)] xs:w-[calc(50%-6px)] sm:w-[calc(50%-8px)] md:w-[calc(33.333%-11px)] lg:w-[calc(25%-15px)] 2xl:w-[calc(20%-16px)] shrink-0 snap-start flex flex-col">
+          <div className="w-[calc(50%-5px)] xs:w-[calc(50%-6px)] sm:w-[calc(50%-8px)] md:w-[calc(33.333%-11px)] lg:w-[calc(25%-15px)] 2xl:w-[calc(20%-16px)] shrink-0 flex flex-col">
             <Link
               href={`/product-category/${categorySlug}`}
               className="h-full min-h-[300px] sm:min-h-[360px] rounded-2xl border-2 border-dashed border-[#0B3B24]/20 hover:border-[#0B3B24] bg-gradient-to-br from-[#FAF8F5] to-[#F4EFE6] hover:from-[#F4EFE6] hover:to-[#ECE3D5] p-5 sm:p-6 flex flex-col items-center justify-center text-center transition-all group/card shadow-2xs hover:shadow-md"

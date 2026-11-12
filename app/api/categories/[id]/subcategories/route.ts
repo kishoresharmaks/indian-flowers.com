@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
 import Product from '@/models/Product';
@@ -89,6 +90,10 @@ export async function POST(
 
     await category.save();
     invalidateCategorySlugCache();
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
 
     return NextResponse.json({
       success: true,
@@ -288,6 +293,10 @@ export async function PUT(
     }
 
     invalidateCategorySlugCache();
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
 
     return NextResponse.json({
       success: true,
@@ -339,6 +348,10 @@ export async function DELETE(
       });
       await category.save();
       invalidateCategorySlugCache();
+      try {
+        revalidatePath('/');
+        revalidatePath('/shop');
+      } catch {}
     }
 
     return NextResponse.json({

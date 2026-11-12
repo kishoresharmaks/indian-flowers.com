@@ -28,9 +28,48 @@ export default function TawkChat({
   });
   const [isLoaded, setIsLoaded] = useState(false);
 
+  const [readyToLoad, setReadyToLoad] = useState(false);
+
+  // Defer Tawk script bootstrapping until user interaction or post-load idle window so it does not block initial LCP/TBT
+  useEffect(() => {
+    if (
+      !pathname ||
+      pathname.startsWith('/admin') ||
+      pathname.startsWith('/setup') ||
+      pathname.startsWith('/login') ||
+      pathname.startsWith('/register')
+    ) {
+      return;
+    }
+
+    let triggered = false;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const trigger = () => {
+      if (triggered) return;
+      triggered = true;
+      setReadyToLoad(true);
+      cleanupListeners();
+    };
+
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    const cleanupListeners = () => {
+      for (const ev of events) {
+        window.removeEventListener(ev, trigger);
+      }
+      if (idleTimer) clearTimeout(idleTimer);
+    };
+
+    for (const ev of events) {
+      window.addEventListener(ev, trigger, { once: true, passive: true });
+    }
+    idleTimer = setTimeout(trigger, 4500);
+
+    return cleanupListeners;
+  }, [pathname]);
+
   // 1. Fetch settings from API if propertyId is not provided in env or props
   useEffect(() => {
-    if (config.propertyId) return;
+    if (!readyToLoad || config.propertyId) return;
 
     let isMounted = true;
     fetch('/api/settings', { cache: 'no-store' })
@@ -51,7 +90,7 @@ export default function TawkChat({
     return () => {
       isMounted = false;
     };
-  }, [config.propertyId]);
+  }, [readyToLoad, config.propertyId]);
 
   // 2. Initialize Tawk.to JavaScript API and inject script
   useEffect(() => {
@@ -71,7 +110,7 @@ export default function TawkChat({
       return;
     }
 
-    if (!config.enabled || !config.propertyId) return;
+    if (!readyToLoad || !config.enabled || !config.propertyId) return;
 
     // Configure widget positioning BEFORE loading the script
     window.Tawk_API = window.Tawk_API || {};
@@ -155,7 +194,7 @@ export default function TawkChat({
     return () => {
       window.removeEventListener('customer-auth-changed', syncCustomerAttributes);
     };
-  }, [pathname, config.enabled, config.propertyId, config.widgetId]);
+  }, [pathname, readyToLoad, config.enabled, config.propertyId, config.widgetId]);
 
   // NEVER render on admin, setup, or customer auth routes
   if (
@@ -183,6 +222,7 @@ export default function TawkChat({
       <button
         type="button"
         onClick={() => {
+          setReadyToLoad(true);
           if (window.Tawk_API?.maximize) {
             try {
               window.Tawk_API.maximize();

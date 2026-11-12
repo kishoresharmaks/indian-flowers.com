@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Category from '@/models/Category';
 import { invalidateCategorySlugCache } from '@/lib/categoryResolver';
@@ -84,6 +85,10 @@ export async function POST(request: NextRequest) {
       if (slug) existing.slug = targetSlug;
       await existing.save();
       invalidateCategorySlugCache();
+      try {
+        revalidatePath('/');
+        revalidatePath('/shop');
+      } catch {}
       return NextResponse.json(
         { success: true, message: 'Category updated', data: existing },
         { status: 200 }
@@ -99,6 +104,10 @@ export async function POST(request: NextRequest) {
       subcategories: Array.isArray(subcategories) ? subcategories : [],
     });
     invalidateCategorySlugCache();
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
     return NextResponse.json(
       { success: true, message: 'Category created successfully', data: category },
       { status: 201 }

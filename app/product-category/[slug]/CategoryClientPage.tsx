@@ -354,12 +354,12 @@ export default function CategoryClientPage({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-2 scrollbar-none snap-x -mx-1 px-1">
+            <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-2 scrollbar-none -mx-1 px-1">
               {/* "All" Pill */}
               {parentCategory && (
                 <Link
                   href={`/product-category/${parentCategory.slug}`}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all snap-start shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                     !isSubcategory
                       ? 'bg-[#0B3B24] text-white shadow-sm ring-2 ring-[#0B3B24]/20'
                       : 'bg-white hover:bg-stone-50 text-stone-700 hover:text-[#0B3B24] border border-stone-200/90 shadow-2xs'
@@ -391,7 +391,7 @@ export default function CategoryClientPage({
                   <Link
                     key={sub.slug || sub.name}
                     href={`/product-category/${sub.slug}`}
-                    className={`group inline-flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all snap-start shrink-0 cursor-pointer ${
+                    className={`group inline-flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
                       isActive
                         ? 'bg-[#0B3B24] text-white shadow-sm ring-2 ring-[#0B3B24]/20'
                         : 'bg-white hover:bg-emerald-50/70 text-stone-700 hover:text-[#0B3B24] border border-stone-200/90 shadow-2xs hover:border-emerald-300'

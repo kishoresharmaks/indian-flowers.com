@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Settings, { DEFAULT_DELIVERY_MODES, DEFAULT_PICKUP_HUBS } from '@/models/Settings';
 import {
@@ -239,6 +240,10 @@ export async function POST(request: NextRequest) {
         summary: `Updated storefront delivery configuration: ${Object.keys(updateFields).join(', ')}.`,
       });
 
+      try {
+        revalidatePath('/');
+      } catch {}
+
       return NextResponse.json({
         success: true,
         data: buildPublicSettingsDto(updated),
@@ -370,6 +375,10 @@ export async function POST(request: NextRequest) {
         touchedSecretCount > 0 ? ` (+${touchedSecretCount} credential fields)` : ''
       }.`,
     });
+
+    try {
+      revalidatePath('/');
+    } catch {}
 
     return NextResponse.json({
       success: true,

@@ -2,6 +2,11 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  getHeroPictureProps,
+  HERO_DESKTOP_SIZES,
+  HERO_MOBILE_SIZES,
+} from '@/lib/heroImage';
 
 export interface HeroSlide {
   _id?: string;
@@ -42,19 +47,30 @@ export default function HeroSection({
   const activeSlides = slides && slides.length > 0 ? slides : DEFAULT_SLIDES;
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  // Defer mounting offscreen slides until after initial LCP paint or user interaction
+  // so slide 2+ never compete with the primary hero LCP download on slow mobile networks.
+  const [mountExtraSlides, setMountExtraSlides] = useState(false);
 
   // Mobile touch swipe gestures
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
   const minSwipeDistance = 50;
 
+  useEffect(() => {
+    if (activeSlides.length <= 1 || mountExtraSlides) return;
+    const timer = setTimeout(() => setMountExtraSlides(true), 2200);
+    return () => clearTimeout(timer);
+  }, [activeSlides.length, mountExtraSlides]);
+
   const prevSlide = useCallback(() => {
     if (activeSlides.length <= 1) return;
+    setMountExtraSlides(true);
     setCurrentSlide((prev) => (prev === 0 ? activeSlides.length - 1 : prev - 1));
   }, [activeSlides.length]);
 
   const nextSlide = useCallback(() => {
     if (activeSlides.length <= 1) return;
+    setMountExtraSlides(true);
     setCurrentSlide((prev) => (prev === activeSlides.length - 1 ? 0 : prev + 1));
   }, [activeSlides.length]);
 
@@ -69,6 +85,7 @@ export default function HeroSection({
 
   // Touch handlers
   const onTouchStart = (e: React.TouchEvent) => {
+    if (!mountExtraSlides) setMountExtraSlides(true);
     setTouchEndX(null);
     setTouchStartX(e.targetTouches[0].clientX);
   };
@@ -104,10 +121,10 @@ export default function HeroSection({
   // Determine whether any active slide has a dedicated vertical mobile banner
   const hasMobileBanner = activeSlides.some((s) => Boolean(s.mobileImage));
 
-  // Dynamic aspect ratio: Use portrait 750:850 on mobile if mobile banner exists, else 16:9 fallback
+  // Dynamic aspect ratio: match portrait 750:850 on mobile (if mobile banner exists) and exact 1920:650 on desktop
   const sliderAspectClass = hasMobileBanner
-    ? 'aspect-[750/850] sm:aspect-[2.4/1] md:aspect-[2.9/1] lg:aspect-[3.4/1] xl:aspect-[3.6/1] max-h-[440px] sm:max-h-[360px] lg:max-h-[380px] xl:max-h-[400px]'
-    : 'aspect-[16/9] sm:aspect-[2.4/1] md:aspect-[2.9/1] lg:aspect-[3.4/1] xl:aspect-[3.6/1] max-h-[340px] sm:max-h-[360px] lg:max-h-[380px] xl:max-h-[400px]';
+    ? 'aspect-[750/850] sm:aspect-[1920/650] max-h-[540px] sm:max-h-[480px]'
+    : 'aspect-[16/9] sm:aspect-[1920/650] max-h-[340px] sm:max-h-[480px]';
 
   // Always render activeSlides directly to guarantee immediate LCP image discovery and 0ms load delay
 
@@ -129,17 +146,18 @@ export default function HeroSection({
             className="flex w-full transition-transform duration-700 ease-in-out"
             style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
-            {activeSlides.map((slide, idx) => {
-              const desktopImageUrl = slide.image || slide.bgImage || '/images/banners/b1.webp';
-              const mobileImageUrl = slide.mobileImage || desktopImageUrl;
-              const hasSeparateMobile = Boolean(slide.mobileImage && slide.mobileImage !== desktopImageUrl);
-              const desktopWidth = 1920;
-              const desktopHeight = desktopImageUrl.includes('b1.') ? 800 : 650;
-              const mobileWidth = hasSeparateMobile ? 750 : desktopWidth;
-              const mobileHeight = hasSeparateMobile ? 850 : desktopHeight;
-              const normalizedAlt =
-                slide.title?.trim() ||
-                `Fresh Indian Wedding Garlands and Pooja Flowers - Slide ${idx + 1}`;
+            {(mountExtraSlides ? activeSlides : activeSlides.slice(0, 1)).map((slide, idx) => {
+              const {
+                alt: normalizedAlt,
+                mobileSrcSet,
+                mobileWidth,
+                mobileHeight,
+                desktopSrcSet,
+                desktopImgProps,
+              } = getHeroPictureProps(slide, {
+                isFirstSlide: idx === 0,
+                slideIndex: idx,
+              });
 
               return (
                 <div
@@ -148,25 +166,25 @@ export default function HeroSection({
                   onClick={() => handleSlideClick(slide)}
                 >
                   <picture className="w-full h-full block">
-                    {mobileImageUrl && (
+                    {mobileSrcSet && (
                       <source
                         media="(max-width: 639px)"
-                        srcSet={mobileImageUrl}
+                        srcSet={mobileSrcSet}
+                        sizes={HERO_MOBILE_SIZES}
                         width={mobileWidth}
                         height={mobileHeight}
                       />
                     )}
                     <source
                       media="(min-width: 640px)"
-                      srcSet={desktopImageUrl}
-                      width={desktopWidth}
-                      height={desktopHeight}
+                      srcSet={desktopSrcSet}
+                      sizes={HERO_DESKTOP_SIZES}
+                      width={desktopImgProps.width}
+                      height={desktopImgProps.height}
                     />
                     <img
-                      src={desktopImageUrl}
+                      {...desktopImgProps}
                       alt={normalizedAlt}
-                      width={desktopWidth}
-                      height={desktopHeight}
                       className="w-full h-full object-cover object-center select-none pointer-events-none"
                       loading={idx === 0 ? 'eager' : 'lazy'}
                       decoding={idx === 0 ? 'sync' : 'async'}
@@ -175,6 +193,11 @@ export default function HeroSection({
                       onError={(e) => {
                         const target = e.target as HTMLImageElement;
                         if (!target.src.includes('b1.webp') && !target.src.includes('b1.jpg')) {
+                          const picture = target.parentElement;
+                          if (picture) {
+                            picture.querySelectorAll('source').forEach((s) => s.removeAttribute('srcset'));
+                          }
+                          target.removeAttribute('srcset');
                           target.src = '/images/banners/b1.webp';
                         }
                       }}
@@ -224,6 +247,7 @@ export default function HeroSection({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    setMountExtraSlides(true);
                     setCurrentSlide(idx);
                   }}
                   className="p-1.5 -m-1 flex items-center justify-center min-w-[28px] min-h-[28px] cursor-pointer"

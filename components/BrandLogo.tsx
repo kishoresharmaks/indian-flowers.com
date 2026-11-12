@@ -60,26 +60,34 @@ export default function BrandLogo({
   const content = isDark ? (
     <div className="inline-flex items-center px-3.5 py-2 bg-[#FAF6F0] rounded-2xl border border-white/20 shadow-xs group-hover:shadow-sm transition-all">
       <img
-        src="/the-indian-flowers-logo.png?v=9"
+        src="/the-indian-flowers-logo-opt.webp?v=9"
+        srcSet="/the-indian-flowers-logo-sm.webp?v=9 160w, /the-indian-flowers-logo-opt.webp?v=9 320w, /the-indian-flowers-logo.webp?v=9 480w"
+        sizes="(max-width: 640px) 160px, 260px"
         alt={storeName}
         width={240}
         height={70}
         className={`${logoHeightClasses} w-auto object-contain aspect-[24/7] ${imgClassName}`}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = '/the-indian-flowers-logo.webp?v=9';
+          const img = e.target as HTMLImageElement;
+          img.srcset = '';
+          img.src = '/the-indian-flowers-logo.webp?v=9';
         }}
       />
     </div>
   ) : (
     <div className="inline-flex flex-col items-start">
       <img
-        src="/the-indian-flowers-logo.png?v=9"
+        src="/the-indian-flowers-logo-opt.webp?v=9"
+        srcSet="/the-indian-flowers-logo-sm.webp?v=9 160w, /the-indian-flowers-logo-opt.webp?v=9 320w, /the-indian-flowers-logo.webp?v=9 480w"
+        sizes="(max-width: 640px) 160px, 260px"
         alt={storeName}
         width={240}
         height={70}
         className={`${logoHeightClasses} w-auto object-contain aspect-[24/7] transition-transform duration-200 group-hover:scale-102 ${imgClassName}`}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = '/the-indian-flowers-logo.webp?v=9';
+          const img = e.target as HTMLImageElement;
+          img.srcset = '';
+          img.src = '/the-indian-flowers-logo.webp?v=9';
         }}
       />
       {showTagline && (

@@ -285,16 +285,21 @@ export const getStorefrontCategories = cache(async (): Promise<{
 export const getStorefrontReviews = cache(async (): Promise<ReviewItem[]> => {
   try {
     await connectToDatabase();
-    const dbReviews = await Review.find({}).sort({ order: 1, createdAt: -1 }).lean();
+    const dbReviews = await Review.find({ featured: { $ne: false } })
+      .select('-avatar')
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
     if (Array.isArray(dbReviews) && dbReviews.length > 0) {
       return JSON.parse(JSON.stringify(dbReviews));
     }
-    return DEFAULT_CUSTOMER_REVIEWS;
+    return DEFAULT_CUSTOMER_REVIEWS.map(({ avatar: _avatar, ...rest }) => rest);
   } catch (err) {
     console.warn('Could not load reviews from DB, using default reviews:', err);
-    return DEFAULT_CUSTOMER_REVIEWS;
+    return DEFAULT_CUSTOMER_REVIEWS.map(({ avatar: _avatar, ...rest }) => rest);
   }
 });
+
+const HOME_CAROUSEL_PRODUCT_LIMIT = 12;
 
 export const getStorefrontHomeData = cache(async () => {
   try {
@@ -308,7 +313,7 @@ export const getStorefrontHomeData = cache(async () => {
         hideFromHome: { $ne: true },
       })
         .select(
-          '_id name slug wpId image images mrp price discount quantity category categorySlug parentCategorySlug categories subcategory subcategorySlug shortDescription rating reviewsCount isActive isSeoLanding hideFromHome variants createdAt'
+          '_id name slug wpId image mrp price discount quantity category categorySlug parentCategorySlug subcategory subcategorySlug rating reviewsCount isActive isSeoLanding hideFromHome variants createdAt'
         )
         .sort({ createdAt: -1 })
         .lean(),
@@ -321,10 +326,57 @@ export const getStorefrontHomeData = cache(async () => {
         ? JSON.parse(JSON.stringify(rawCategories))
         : CANONICAL_STOREFRONT_CATEGORIES;
 
+    // Cap products per visible home category to keep SSR HTML & DOM lightweight while preserving full carousels
+    const categoryBuckets = new Map<string, number>();
+    const homeCategoryAliasToCanonical = new Map<string, string>();
+    for (const cat of normalizedCategories) {
+      if (cat?.showOnHome === false) continue;
+      const canonical = String(cat?.slug || cat?.name || '').trim().toLowerCase();
+      if (!canonical) continue;
+      if (cat?.name) homeCategoryAliasToCanonical.set(String(cat.name).trim().toLowerCase(), canonical);
+      if (cat?.slug) {
+        const s = String(cat.slug).trim().toLowerCase();
+        homeCategoryAliasToCanonical.set(s, canonical);
+        homeCategoryAliasToCanonical.set(s.replace(/-/g, ' '), canonical);
+        homeCategoryAliasToCanonical.set(s.replace(/-/g, ' & '), canonical);
+      }
+    }
+
+    const cappedProducts: any[] = [];
+    for (const p of rawProducts || []) {
+      const candidateKeys = new Set<string>();
+      for (const rawKey of [p.category, p.categorySlug, p.parentCategorySlug]) {
+        if (!rawKey) continue;
+        const lower = String(rawKey).trim().toLowerCase();
+        candidateKeys.add(lower);
+        candidateKeys.add(lower.replace(/-/g, ' '));
+        candidateKeys.add(lower.replace(/-/g, ' & '));
+      }
+
+      let bucketKey: string | null = null;
+      for (const k of candidateKeys) {
+        const mapped = homeCategoryAliasToCanonical.get(k);
+        if (mapped) {
+          bucketKey = mapped;
+          break;
+        }
+      }
+      if (!bucketKey) {
+        bucketKey = String(p.categorySlug || p.category || '').trim().toLowerCase();
+      }
+      if (!bucketKey) continue;
+
+      const currentCount = categoryBuckets.get(bucketKey) || 0;
+      if (currentCount < HOME_CAROUSEL_PRODUCT_LIMIT) {
+        cappedProducts.push(p);
+        categoryBuckets.set(bucketKey, currentCount + 1);
+      }
+    }
+
     return {
       banners: rawBanners ? JSON.parse(JSON.stringify(rawBanners)) : [],
       categories: normalizedCategories,
-      products: rawProducts ? JSON.parse(JSON.stringify(rawProducts)) : [],
+      products: JSON.parse(JSON.stringify(cappedProducts)),
       reviews,
       settings,
     };

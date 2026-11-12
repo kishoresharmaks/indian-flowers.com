@@ -1682,6 +1682,7 @@ export default function CustomerStoreClient({
                       key={category._id || category.name}
                       id={`category-${slug}`}
                       className="scroll-mt-24 sm:scroll-mt-28"
+                      style={idx > 0 ? { contentVisibility: 'auto', containIntrinsicSize: '1px 540px' } : undefined}
                     >
                       {idx > 0 && (
                         <div className="flex items-center justify-center my-6 sm:my-8 px-4" aria-hidden="true">
@@ -1722,7 +1723,10 @@ export default function CustomerStoreClient({
       </section>
 
       {/* 5. OCCASION FEATURE DUAL BANNERS (ASYMMETRIC EDITORIAL LAYOUT) */}
-      <section className="py-10 sm:py-16 bg-white overflow-hidden">
+      <section
+        className="py-10 sm:py-16 bg-white overflow-hidden"
+        style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 420px' }}
+      >
         <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
             {/* Banner 1: Wedding & Temple Garlands (7 cols / 58% width) */}
@@ -1835,13 +1839,20 @@ export default function CustomerStoreClient({
       </section>
 
       {/* 6. COLD-CHAIN FRESHNESS PROMISE (Replacing the generic 5-box feature grid) */}
-      <ColdChainStorySection />
+      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 640px' }}>
+        <ColdChainStorySection />
+      </div>
 
       {/* 6.5 BESPOKE & BULK CUSTOM ORDERS CONTACT FORM */}
-      <CustomOrderSection />
+      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 600px' }}>
+        <CustomOrderSection />
+      </div>
 
       {/* 7. AUSPICIOUS FESTIVAL & EVENT REMINDER HUB */}
-      <section className="relative py-12 sm:py-16 md:py-20 bg-gradient-to-b from-[#FAF6F0] via-[#FCF9F4] to-[#FAF6F0] border-t border-b border-stone-200/80">
+      <section
+        className="relative py-12 sm:py-16 md:py-20 bg-gradient-to-b from-[#FAF6F0] via-[#FCF9F4] to-[#FAF6F0] border-t border-b border-stone-200/80"
+        style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 320px' }}
+      >
         <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-12 max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto">
             <div className="space-y-3 text-center lg:text-left max-w-xl">
@@ -1929,61 +1940,71 @@ export default function CustomerStoreClient({
       </section>
 
       {/* 8. CUSTOMER REVIEWS & DEVOTIONAL TESTIMONIALS */}
-      <CustomerReviewsSection initialReviews={initialReviews} />
+      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 480px' }}>
+        <CustomerReviewsSection initialReviews={initialReviews} />
+      </div>
       </main>
 
       {/* 9. BRAND FOOTER (UNIFIED) */}
-      <Footer
-        categories={categories}
-        onTrackOrderClick={() => setIsTrackModalOpen(true)}
-        contactPhone={contactPhone}
-        contactEmail={contactEmail}
-        deliveryModes={storeSettings?.deliveryModes}
-        pickupHubs={storeSettings?.pickupHubs}
-      />
+      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 520px' }}>
+        <Footer
+          categories={categories}
+          onTrackOrderClick={() => setIsTrackModalOpen(true)}
+          contactPhone={contactPhone}
+          contactEmail={contactEmail}
+          deliveryModes={storeSettings?.deliveryModes}
+          pickupHubs={storeSettings?.pickupHubs}
+        />
+      </div>
 
       {/* CART DRAWER */}
-      <CartDrawer
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        items={cart as any}
-        subtotal={cartSubtotal}
-        gstTotal={0}
-        grandTotal={cartGrandTotal}
-        onUpdateQuantity={updateCartQty}
-        onRemove={removeFromCart}
-        onCheckout={handleInitiateCheckout}
-        deliveryModes={storeSettings?.deliveryModes && storeSettings.deliveryModes.length > 0 ? storeSettings.deliveryModes : DEFAULT_DELIVERY_MODES}
-        selectedDeliveryMode={selectedDeliveryMode}
-        onSelectDeliveryMode={setSelectedDeliveryMode}
-      />
+      {isCartOpen && (
+        <CartDrawer
+          isOpen={isCartOpen}
+          onClose={() => setIsCartOpen(false)}
+          items={cart as any}
+          subtotal={cartSubtotal}
+          gstTotal={0}
+          grandTotal={cartGrandTotal}
+          onUpdateQuantity={updateCartQty}
+          onRemove={removeFromCart}
+          onCheckout={handleInitiateCheckout}
+          deliveryModes={storeSettings?.deliveryModes && storeSettings.deliveryModes.length > 0 ? storeSettings.deliveryModes : DEFAULT_DELIVERY_MODES}
+          selectedDeliveryMode={selectedDeliveryMode}
+          onSelectDeliveryMode={setSelectedDeliveryMode}
+        />
+      )}
 
       {/* WISHLIST DRAWER */}
-      <WishlistDrawer
-        isOpen={isWishlistOpen}
-        onClose={() => setIsWishlistOpen(false)}
-        items={wishlist}
-        cartProductIds={cart.map((it) => it.product._id)}
-        onRemoveFromWishlist={handleRemoveFromWishlist}
-        onClearWishlist={handleClearWishlist}
-        onAddToCart={(prod, variant) => {
-          addToCart(prod, variant, 1);
-        }}
-        onProductClick={(prod) => {
-          handleOpenProductModal(prod);
-          setIsWishlistOpen(false);
-        }}
-      />
+      {isWishlistOpen && (
+        <WishlistDrawer
+          isOpen={isWishlistOpen}
+          onClose={() => setIsWishlistOpen(false)}
+          items={wishlist}
+          cartProductIds={cart.map((it) => it.product._id)}
+          onRemoveFromWishlist={handleRemoveFromWishlist}
+          onClearWishlist={handleClearWishlist}
+          onAddToCart={(prod, variant) => {
+            addToCart(prod, variant, 1);
+          }}
+          onProductClick={(prod) => {
+            handleOpenProductModal(prod);
+            setIsWishlistOpen(false);
+          }}
+        />
+      )}
 
       {/* QUICK VIEW PRODUCT DETAIL MODAL (WITH DYNAMIC VARIANT PICKER & QUANTITY) */}
-      <ProductQuickViewModal
-        isOpen={Boolean(selectedProduct)}
-        onClose={() => setSelectedProduct(null)}
-        product={selectedProduct}
-        isWishlisted={selectedProduct ? wishlist.some((w) => w._id === selectedProduct._id) : false}
-        onToggleWishlist={handleToggleWishlist}
-        onAddToCart={(prod, v, qty) => addToCart(prod, v, qty || 1)}
-      />
+      {Boolean(selectedProduct) && (
+        <ProductQuickViewModal
+          isOpen={Boolean(selectedProduct)}
+          onClose={() => setSelectedProduct(null)}
+          product={selectedProduct}
+          isWishlisted={selectedProduct ? wishlist.some((w) => w._id === selectedProduct._id) : false}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={(prod, v, qty) => addToCart(prod, v, qty || 1)}
+        />
+      )}
 
       {/* ORDER TRACKING MODAL */}
       {isTrackModalOpen && (

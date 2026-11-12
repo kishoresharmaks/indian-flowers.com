@@ -59,7 +59,7 @@ function AdminLoginForm() {
       <div className="text-center space-y-3">
         <div className="flex justify-center">
           <img
-            src="/the-indian-flowers-logo.png?v=9"
+            src="/the-indian-flowers-logo-opt.webp?v=9"
             alt="The Indian Flowers logo"
             className="h-16 w-auto object-contain aspect-[24/7]"
             onError={(e) => {

@@ -15,6 +15,7 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const folder = ((formData.get('folder') as string) || 'products').replace(/[^a-zA-Z0-9_-]/g, '');
+    const variant = ((formData.get('variant') as string) || '').trim().toLowerCase();
 
     if (!file) {
       return NextResponse.json(
@@ -77,8 +78,10 @@ export async function POST(req: NextRequest) {
     if (isRasterImage) {
       finalFilename = `${Date.now()}-${baseName}.webp`;
       try {
-        const isMobileBanner = folder === 'banners' && (baseName.includes('mobile') || baseName.includes('750'));
-        const maxWidth = isMobileBanner ? 750 : (folder === 'banners' ? 1400 : 1200);
+        const isMobileBanner =
+          folder === 'banners' &&
+          (variant === 'mobile' || (variant !== 'desktop' && (baseName.includes('mobile') || baseName.includes('750'))));
+        const maxWidth = isMobileBanner ? 750 : (folder === 'banners' ? 1920 : 1200);
         const maxHeight = isMobileBanner ? 950 : 1400;
         const quality = isMobileBanner ? 78 : 80;
 

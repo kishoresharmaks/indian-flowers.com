@@ -103,7 +103,7 @@ function buildRootSchemaGraph(siteUrl: string) {
         name: SITE_BRAND,
         alternateName: [...SITE_ALTERNATE_NAMES],
         url: siteUrl,
-        logo: `${siteUrl}/the-indian-flowers-logo.png?v=9`,
+        logo: `${siteUrl}/the-indian-flowers-logo.webp?v=9`,
         image: `${siteUrl}${DEFAULT_OG_IMAGE.url}`,
         description:
           "Fresh Indian flowers, handcrafted Jai Mala wedding garlands, temple garlands, Madurai jasmine strands, and sacred pooja leaves delivered across the United States.",

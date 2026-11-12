@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import {
@@ -352,6 +353,11 @@ export async function POST(request: NextRequest) {
       initial_quantity: numQuantity,
       variant_count: formattedVariants.length,
     }, 'admin-catalog');
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
 
     return NextResponse.json(
       { success: true, message: 'Product created successfully', data: newProduct },

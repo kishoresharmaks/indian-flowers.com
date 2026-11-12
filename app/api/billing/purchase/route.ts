@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import PurchaseDocument from '@/models/PurchaseDocument';
 import Product from '@/models/Product';
@@ -204,6 +205,11 @@ export async function POST(req: NextRequest) {
       summary: `Created ${docType} ${docNumber} ($${grandTotal.toFixed(2)})`,
     });
 
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
+
     return NextResponse.json({ success: true, data: newDoc }, { status: 201 });
   } catch (error: any) {
     await captureServerException(req, error, 'admin-billing');
@@ -286,6 +292,11 @@ export async function PUT(req: NextRequest) {
         targetId: billNumber,
         summary: `Converted PO #${poDoc.docNumber} to ${billNumber}`,
       });
+
+      try {
+        revalidatePath('/');
+        revalidatePath('/shop');
+      } catch {}
 
       return NextResponse.json({ success: true, data: billDoc });
     }

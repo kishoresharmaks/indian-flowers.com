@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/db';
 import Review from '@/models/Review';
@@ -40,6 +41,10 @@ export async function PUT(
       );
     }
 
+    try {
+      revalidatePath('/');
+    } catch {}
+
     return NextResponse.json({
       success: true,
       message: 'Review updated successfully',
@@ -75,6 +80,10 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    try {
+      revalidatePath('/');
+    } catch {}
 
     return NextResponse.json({
       success: true,

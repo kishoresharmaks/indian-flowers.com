@@ -28,15 +28,15 @@ export default function CategoryCarousel({
 }: CategoryCarouselProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(categories.length > 1);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [snapEnabled, setSnapEnabled] = useState(false);
   const rafRef = useRef<number | null>(null);
 
   const isSmallCatalog = categories.length <= 4;
 
-  // Track scroll position to update active index and arrow visibility
-  // Uses requestAnimationFrame to prevent forced synchronous reflow / layout thrashing
-  const checkScrollState = useCallback(() => {
+  // Track active pagination dot strictly on user scroll (zero mount-time forced reflow)
+  const handleUserScroll = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(() => {
       const el = scrollContainerRef.current;
@@ -45,27 +45,16 @@ export default function CategoryCarousel({
       const { scrollLeft, scrollWidth, clientWidth } = el;
       const maxScroll = Math.max(0, scrollWidth - clientWidth);
 
-      setCanScrollLeft(scrollLeft > 10);
-      setCanScrollRight(maxScroll > 10 && scrollLeft < maxScroll - 10);
-
-      if (categories.length <= 1 || maxScroll <= 0) {
+      if (categories.length <= 1 || maxScroll <= 0 || scrollLeft <= 12) {
         setActiveIndex(0);
         return;
       }
 
-      // Start boundary
-      if (scrollLeft <= 12) {
-        setActiveIndex(0);
-        return;
-      }
-
-      // End boundary: ensure the very last dot is active when scrolled to the end
       if (scrollLeft >= maxScroll - 15) {
         setActiveIndex(categories.length - 1);
         return;
       }
 
-      // Calculate proportional active dot index across total categories
       const progress = Math.min(1, Math.max(0, scrollLeft / maxScroll));
       const computedIndex = Math.min(
         categories.length - 1,
@@ -77,27 +66,38 @@ export default function CategoryCarousel({
 
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el) return;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const firstEl = el.firstElementChild;
+    const lastEl = el.lastElementChild;
+    if (!firstEl || !lastEl) return;
 
-    // Defer initial layout geometry read to avoid forced synchronous reflow during page boot
-    const idleId = typeof window !== 'undefined' && 'requestIdleCallback' in window
-      ? (window as any).requestIdleCallback(() => checkScrollState(), { timeout: 1500 })
-      : setTimeout(() => checkScrollState(), 600);
+    // IntersectionObserver tracks first/last card visibility without synchronous layout reads
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === firstEl) {
+            setCanScrollLeft(!entry.isIntersecting);
+          }
+          if (entry.target === lastEl) {
+            setCanScrollRight(!entry.isIntersecting);
+          }
+        }
+      },
+      { root: el, threshold: 0.92 }
+    );
 
-    el.addEventListener('scroll', checkScrollState, { passive: true });
-    window.addEventListener('resize', checkScrollState, { passive: true });
+    observer.observe(firstEl);
+    if (lastEl !== firstEl) {
+      observer.observe(lastEl);
+    } else {
+      setCanScrollRight(false);
+    }
 
     return () => {
-      if (typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
-        (window as any).cancelIdleCallback(idleId);
-      } else {
-        clearTimeout(idleId);
-      }
+      observer.disconnect();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      el.removeEventListener('scroll', checkScrollState);
-      window.removeEventListener('resize', checkScrollState);
     };
-  }, [checkScrollState]);
+  }, [categories.length]);
 
   // Scroll by card stride (approx 1 card + gap or 75% client width)
   const handleScroll = (direction: 'left' | 'right') => {
@@ -174,20 +174,20 @@ export default function CategoryCarousel({
         )}
 
         {/* Categories Track:
-            - When categories <= 4:
-              Mobile (< md): Smooth snap carousel
-              Tablet & Desktop (>= md): Fully auto-aligned responsive grid (2-cols on tablet, 4-cols on desktop)
-            - When categories > 4:
-              Fluid horizontal carousel with snap scroll and non-shrinking cards
+            - Avoid CSS scroll-snap before first user interaction (prevents pre-paint scroll shifting LCP)
+            - Uses start/end boundary sentinels for zero-reflow arrow state tracking
         */}
         <div
           ref={scrollContainerRef}
+          onScroll={handleUserScroll}
+          onTouchStart={() => !snapEnabled && setSnapEnabled(true)}
+          onPointerDown={() => !snapEnabled && setSnapEnabled(true)}
           role="region"
           aria-label="Categories showcase"
           className={
             isSmallCatalog
-              ? 'flex items-stretch gap-3.5 sm:gap-4 lg:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory py-2.5 px-3 sm:px-1 no-scrollbar md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4 lg:gap-5 xl:gap-6 md:overflow-visible md:py-1 w-full'
-              : 'flex items-stretch gap-3.5 sm:gap-4 lg:gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory py-2.5 px-3 sm:px-1 no-scrollbar w-full'
+              ? `flex items-stretch gap-3.5 sm:gap-4 lg:gap-5 overflow-x-auto scroll-smooth ${snapEnabled ? 'snap-x snap-proximity' : ''} py-2.5 px-3 sm:px-1 no-scrollbar md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4 lg:gap-5 xl:gap-6 md:overflow-visible md:py-1 w-full`
+              : `flex items-stretch gap-3.5 sm:gap-4 lg:gap-5 overflow-x-auto scroll-smooth ${snapEnabled ? 'snap-x snap-proximity' : ''} py-2.5 px-3 sm:px-1 no-scrollbar w-full`
           }
         >
           {categories.map((category, index) => {

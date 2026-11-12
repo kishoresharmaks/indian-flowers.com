@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
@@ -842,6 +843,12 @@ export async function POST(request: NextRequest) {
     }
 
     const appliedCount = createdCount + updatedCount;
+    if (appliedCount > 0) {
+      try {
+        revalidatePath('/');
+        revalidatePath('/shop');
+      } catch {}
+    }
     const summaryMsg = appliedCount > 0
       ? `Bulk import applied: ${createdCount} created, ${updatedCount} updated, ${errors.length} skipped. Rows with a blank Secondary Categories cell: ${secondariesUnchangedCount} (left unchanged). Rows set to NONE: ${secondariesRemovedCount} (secondaries removed).`
       : `No products were changed. ${errors.length} row(s) were skipped; fix the listed errors and retry.`;

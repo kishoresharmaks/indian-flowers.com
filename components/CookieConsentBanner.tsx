@@ -80,10 +80,10 @@ export default function CookieConsentBanner() {
       setPreferences({ necessary: true, analytics: false, marketing: false });
     }
 
-    // Delay display slightly for smooth page load
+    // Delay display slightly so initial LCP paint completes uncontended
     const timer = setTimeout(() => {
       setIsVisible(true);
-    }, 600);
+    }, 2500);
 
     // Custom window event listener to allow re-opening preferences from footer
     const handleOpenPreferences = () => {

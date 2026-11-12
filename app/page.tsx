@@ -1,33 +1,41 @@
 import CustomerStoreClient from '@/components/home/CustomerStoreClient';
 import { getStorefrontHomeData } from '@/lib/storefrontData';
+import {
+  getHeroPictureProps,
+  HERO_DESKTOP_SIZES,
+  HERO_MOBILE_SIZES,
+} from '@/lib/heroImage';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export default async function CustomerStorePage() {
   const { banners, categories, products, reviews, settings } = await getStorefrontHomeData();
 
-  const firstSlide = banners[0];
-  const desktopImageUrl = firstSlide?.image || firstSlide?.bgImage || '/images/banners/b1.webp';
-  const mobileImageUrl = firstSlide?.mobileImage || desktopImageUrl;
+  const { mobileSrcSet, desktopSrcSet } = getHeroPictureProps(banners[0], {
+    isFirstSlide: true,
+    slideIndex: 0,
+  });
 
   return (
     <>
-      {/* Media-scoped preload for LCP Hero Banner to eliminate discovery delay without duplicate asset downloads */}
-      {mobileImageUrl && (
+      {/* Media-scoped responsive preload for LCP Hero Banner matching <HeroSection> picture sources */}
+      {mobileSrcSet && (
         <link
           rel="preload"
           as="image"
-          href={mobileImageUrl}
+          imageSrcSet={mobileSrcSet}
+          imageSizes={HERO_MOBILE_SIZES}
           // @ts-ignore
           fetchpriority="high"
           media="(max-width: 639px)"
         />
       )}
-      {desktopImageUrl && (
+      {desktopSrcSet && (
         <link
           rel="preload"
           as="image"
-          href={desktopImageUrl}
+          imageSrcSet={desktopSrcSet}
+          imageSizes={HERO_DESKTOP_SIZES}
           // @ts-ignore
           fetchpriority="high"
           media="(min-width: 640px)"

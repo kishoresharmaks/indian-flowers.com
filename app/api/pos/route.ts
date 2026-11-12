@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Product from '@/models/Product';
 import Order from '@/models/Order';
@@ -326,6 +327,11 @@ export async function POST(request: NextRequest) {
       targetId: invoiceNumber,
       summary: `POS sale ${invoiceNumber} (${formatCurrency(calculatedFinalTotal)}, ${paymentMethod})`,
     });
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
 
     return NextResponse.json(
       {

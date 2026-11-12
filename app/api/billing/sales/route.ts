@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import SaleDocument from '@/models/SaleDocument';
 import Product from '@/models/Product';
@@ -346,6 +347,11 @@ export async function POST(req: NextRequest) {
       targetId: docNumber,
       summary: `Created ${docType} ${docNumber} ($${grandTotal.toFixed(2)})`,
     });
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/shop');
+    } catch {}
 
     return NextResponse.json({ success: true, data: newDoc }, { status: 201 });
   } catch (error: any) {
@@ -724,6 +730,11 @@ export async function PUT(req: NextRequest) {
           targetId: saleDoc.docNumber,
           summary: `Revised ${saleDoc.docType} #${saleDoc.docNumber} (Rev #${saleDoc.revision}, $${newGrandTotal.toFixed(2)})`,
         });
+
+        try {
+          revalidatePath('/');
+          revalidatePath('/shop');
+        } catch {}
 
         return NextResponse.json({ success: true, data: saleDoc });
       }

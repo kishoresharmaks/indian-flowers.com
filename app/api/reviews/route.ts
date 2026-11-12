@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/db';
 import Review from '@/models/Review';
 import { requireAdminPermission, unauthenticatedResponse } from '@/lib/authCheck';
@@ -103,6 +104,10 @@ export async function POST(request: NextRequest) {
       featured: featured !== false,
       order: Number(order) || 0,
     });
+
+    try {
+      revalidatePath('/');
+    } catch {}
 
     return NextResponse.json(
       { success: true, message: 'Review created successfully', data: review },
