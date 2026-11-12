@@ -138,3 +138,95 @@ export const DEFAULT_PICKUP_HUBS: IPickupHub[] = [
   },
 ];
 
+export interface OrderDeliveryModeLike {
+  id?: string;
+  name?: string;
+  type?: string;
+  price?: number;
+  description?: string;
+  pickupLocation?: string;
+  estimatedDays?: string;
+}
+
+export interface ResolvedOrderDeliveryInfo {
+  label: string;
+  hasExplicitMode: boolean;
+  kind: 'pickup' | 'air' | 'shipping';
+  fee: number;
+  pickupLocation: string;
+  estimatedDays: string;
+}
+
+/**
+ * Resolves display metadata for an order's delivery mode, handling pickup modes
+ * stored with a legacy `type: 'shipping'` flag (e.g. Stripe metadata hydration),
+ * legacy `deliveryMethod` strings, and POS counter orders.
+ */
+export function resolveOrderDeliveryInfo(
+  order:
+    | {
+        orderType?: string;
+        deliveryMode?: OrderDeliveryModeLike | null;
+        deliveryMethod?: string;
+        shippingFee?: number | null;
+      }
+    | null
+    | undefined
+): ResolvedOrderDeliveryInfo {
+  if (!order) {
+    return {
+      label: '',
+      hasExplicitMode: false,
+      kind: 'shipping',
+      fee: 0,
+      pickupLocation: '',
+      estimatedDays: '',
+    };
+  }
+
+  const rawName = order.deliveryMode?.name?.trim() || '';
+  const rawId = order.deliveryMode?.id?.trim() || '';
+  const rawType = order.deliveryMode?.type?.trim() || '';
+  const fallbackMethod = order.deliveryMethod?.trim() || '';
+  const hasExplicitMode = Boolean(
+    rawName || rawId || rawType || fallbackMethod || order.orderType === 'POS'
+  );
+
+  const label = hasExplicitMode
+    ? rawName ||
+      fallbackMethod ||
+      (rawType
+        ? rawType.toLowerCase() === 'pickup'
+          ? 'Local Pickup'
+          : rawType
+        : '') ||
+      (order.orderType === 'POS' ? 'POS Counter Pickup' : rawId)
+    : '';
+
+  const normalized = `${rawId} ${label} ${rawType}`.toLowerCase();
+  const isPickup =
+    rawType.toLowerCase() === 'pickup' ||
+    normalized.includes('pickup') ||
+    (!order.deliveryMode && order.orderType === 'POS');
+  const isAir =
+    !isPickup &&
+    (normalized.includes('cargo') ||
+      normalized.includes('southwest') ||
+      normalized.includes('air'));
+
+  const fee =
+    order.shippingFee !== undefined && order.shippingFee !== null
+      ? Math.max(0, Number(order.shippingFee) || 0)
+      : Math.max(0, Number(order.deliveryMode?.price) || 0);
+
+  return {
+    label,
+    hasExplicitMode,
+    kind: isPickup ? 'pickup' : isAir ? 'air' : 'shipping',
+    fee,
+    pickupLocation: order.deliveryMode?.pickupLocation?.trim() || '',
+    estimatedDays: order.deliveryMode?.estimatedDays?.trim() || '',
+  };
+}
+
+

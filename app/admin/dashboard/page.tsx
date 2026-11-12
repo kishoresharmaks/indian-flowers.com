@@ -70,7 +70,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { parseExcelRowsToImportItems, ParsedImportRow } from '@/lib/bulkImportHelpers';
-import { IDeliveryMode, DEFAULT_DELIVERY_MODES, DEFAULT_PICKUP_HUBS } from '@/lib/delivery';
+import { IDeliveryMode, DEFAULT_DELIVERY_MODES, DEFAULT_PICKUP_HUBS, resolveOrderDeliveryInfo } from '@/lib/delivery';
 import {
   ADMIN_FORBIDDEN_EVENT,
   ADMIN_POS_UNLOCK_REQUIRED_EVENT,
@@ -208,6 +208,17 @@ interface Order {
   deliveryDate?: string;
   items: OrderItem[];
   subtotal: number;
+  shippingFee?: number;
+  deliveryMode?: {
+    id?: string;
+    name?: string;
+    type?: string;
+    price?: number;
+    description?: string;
+    pickupLocation?: string;
+    estimatedDays?: string;
+  } | null;
+  deliveryMethod?: string;
   totalTax?: number;
   totalGst?: number;
   taxSnapshot?: any;
@@ -219,7 +230,7 @@ interface Order {
   pointsDiscount?: number;
   pointsEarned?: number;
   pointsAwarded?: boolean;
-  paymentMethod: 'COD' | 'CASH' | 'CreditCard' | 'Razorpay' | 'ApplePay' | 'PayPal';
+  paymentMethod: 'COD' | 'CASH' | 'CreditCard' | 'Razorpay' | 'ApplePay' | 'PayPal' | 'Stripe';
   paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded' | 'Partially_Refunded';
   transactionId?: string;
   cashReceived?: number;
@@ -637,11 +648,13 @@ export default function AdminDashboard() {
   // Helper to format order items into an easily shareable text for WhatsApp / SMS / Clipboard
   const formatOrderItemsForSharing = (order: Order | null) => {
     if (!order || !order.items?.length) return '';
+    const deliveryInfo = resolveOrderDeliveryInfo(order);
     const lines: string[] = [];
     lines.push(`🌸 INDIAN-FLOWERS.COM — PACKING & DISPATCH LIST`);
     lines.push(`Order ID: #${order.orderId}`);
     if (order.customerName) lines.push(`Customer: ${order.customerName}`);
     if (order.customerPhone) lines.push(`Phone: ${order.customerPhone}`);
+    if (deliveryInfo.hasExplicitMode) lines.push(`Delivery Mode: ${deliveryInfo.label}`);
     if (order.deliveryDate) lines.push(`Requested Delivery Date: ${order.deliveryDate}`);
     lines.push(`──────────────────────────────`);
     lines.push(`ITEMS & QUANTITIES:`);
@@ -701,6 +714,10 @@ export default function AdminDashboard() {
 
   const handlePrintPackingList = (order: Order | null) => {
     if (!order) return;
+    const deliveryInfo = resolveOrderDeliveryInfo(order);
+    const escapedDeliveryMode = deliveryInfo.label.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
     const printWindow = window.open('', '_blank', 'width=700,height=850');
     if (!printWindow) {
       window.print();
@@ -750,6 +767,7 @@ export default function AdminDashboard() {
             <h2>Indian-Flowers.com — Packing / Dispatch Slip</h2>
             <p><strong>Order ID:</strong> #${order.orderId}</p>
             <p><strong>Customer:</strong> ${order.customerName || 'Walk-in Guest'}${order.customerPhone ? ' (' + order.customerPhone + ')' : ''}</p>
+            ${deliveryInfo.hasExplicitMode ? `<p><strong>Delivery Mode:</strong> ${escapedDeliveryMode}</p>` : ''}
             ${order.deliveryDate ? `<p><strong>Requested Delivery Date:</strong> ${order.deliveryDate}</p>` : ''}
             <p><strong>Date Placed:</strong> ${new Date(order.createdAt).toLocaleString('en-US')}</p>
           </div>
@@ -3579,6 +3597,9 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
         icon: ShieldAlert,
       };
   const ActiveHeaderIcon = activeMeta.icon;
+  const selectedOrderDeliveryInfo = selectedOrderForDetails
+    ? resolveOrderDeliveryInfo(selectedOrderForDetails)
+    : null;
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#F8FAFC] text-[#163B5C] flex flex-row">
@@ -9379,17 +9400,52 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                             .join(', ')}
                         </p>
                       )}
-                      {selectedOrderForDetails.deliveryDate && (
-                        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                          <span className="text-slate-500 flex items-center gap-1 font-medium">
-                            <Calendar className="w-3.5 h-3.5 text-emerald-700" />
-                            <span>Requested Event / Delivery Date:</span>
+                      <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-2">
+                        <div className="flex items-start sm:items-center justify-between gap-2 text-xs">
+                          <span className="text-slate-500 flex items-center gap-1 font-medium shrink-0">
+                            {selectedOrderDeliveryInfo?.kind === 'pickup' ? (
+                              <Store className="w-3.5 h-3.5 text-amber-700" />
+                            ) : selectedOrderDeliveryInfo?.kind === 'air' ? (
+                              <Plane className="w-3.5 h-3.5 text-[#163B5C]" />
+                            ) : (
+                              <Truck className="w-3.5 h-3.5 text-[#163B5C]" />
+                            )}
+                            <span>Delivery Mode:</span>
                           </span>
-                          <span className="font-extrabold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-                            {selectedOrderForDetails.deliveryDate}
+                          <span
+                            className={`px-2.5 py-0.5 rounded border text-right ${
+                              !selectedOrderDeliveryInfo?.hasExplicitMode
+                                ? 'text-slate-500 bg-slate-50 border-slate-200 font-semibold'
+                                : selectedOrderDeliveryInfo.kind === 'pickup'
+                                ? 'font-extrabold text-amber-800 bg-amber-50 border-amber-200'
+                                : 'font-extrabold text-[#163B5C] bg-slate-100 border-slate-200'
+                            }`}
+                          >
+                            {selectedOrderDeliveryInfo?.hasExplicitMode
+                              ? selectedOrderDeliveryInfo.label
+                              : 'Not specified'}
                           </span>
                         </div>
-                      )}
+                        {selectedOrderDeliveryInfo?.pickupLocation &&
+                          !selectedOrderDeliveryInfo.label
+                            .toLowerCase()
+                            .includes(selectedOrderDeliveryInfo.pickupLocation.toLowerCase()) && (
+                            <p className="text-[11px] text-amber-800/90 font-medium text-right">
+                              Pickup Hub: {selectedOrderDeliveryInfo.pickupLocation}
+                            </p>
+                          )}
+                        {selectedOrderForDetails.deliveryDate && (
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-slate-500 flex items-center gap-1 font-medium">
+                              <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>Requested Event / Delivery Date:</span>
+                            </span>
+                            <span className="font-extrabold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
+                              {selectedOrderForDetails.deliveryDate}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -9792,6 +9848,21 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                         <span>Subtotal:</span>
                         <span className="font-semibold">{formatCurrency(selectedOrderForDetails.subtotal)}</span>
                       </div>
+                      {(Boolean(selectedOrderDeliveryInfo?.fee && selectedOrderDeliveryInfo.fee > 0) ||
+                        Boolean(selectedOrderDeliveryInfo?.hasExplicitMode)) && (
+                        <div className="flex justify-between gap-2">
+                          <span>
+                            Shipping / Delivery
+                            {selectedOrderDeliveryInfo?.label
+                              ? ` (${selectedOrderDeliveryInfo.label})`
+                              : ''}
+                            :
+                          </span>
+                          <span className="font-semibold shrink-0">
+                            {formatCurrency(selectedOrderDeliveryInfo?.fee || 0)}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <span>Sales Tax:</span>
                         <span className="font-semibold">
