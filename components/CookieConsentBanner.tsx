@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { updateConsent } from '@/lib/gtag';
 import {
   Cookie,
   ShieldCheck,
@@ -114,6 +115,7 @@ export default function CookieConsentBanner() {
       console.warn('Could not save cookie consent to storage', e);
     }
 
+    updateConsent(prefs);
     setPreferences(prefs);
     setIsVisible(false);
     setShowPreferences(false);

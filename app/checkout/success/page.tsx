@@ -6,6 +6,7 @@ import Link from 'next/link';
 import confetti from 'canvas-confetti';
 import BrandLogo from '@/components/BrandLogo';
 import { formatCurrency } from '@/lib/currency';
+import { trackPurchase } from '@/lib/gtag';
 import {
   CheckCircle2,
   Clock,
@@ -150,6 +151,7 @@ function CheckoutSuccessContent() {
           setStatus('confirmed');
           clearLocalCart();
           fireConfetti();
+          trackPurchase(data.order);
           return;
         }
 

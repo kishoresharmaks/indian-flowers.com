@@ -67,6 +67,8 @@ function buildPublicSettingsDto(settings: any) {
     tawkEnabled: settings.tawkEnabled,
     tawkPropertyId: settings.tawkPropertyId,
     tawkWidgetId: settings.tawkWidgetId,
+    gaEnabled: settings.gaEnabled !== false,
+    gaMeasurementId: settings.gaMeasurementId || 'G-SBXHZ889KH',
     // Keep public DTO free of gateway/bank/tax credentials
     razorpayKeySecret: undefined,
     fedexSecretKey: undefined,
@@ -283,6 +285,10 @@ export async function POST(request: NextRequest) {
     if (typeof body.tawkEnabled === 'boolean') updateFields.tawkEnabled = body.tawkEnabled;
     if (typeof body.tawkPropertyId === 'string') updateFields.tawkPropertyId = body.tawkPropertyId.trim();
     if (typeof body.tawkWidgetId === 'string') updateFields.tawkWidgetId = body.tawkWidgetId.trim();
+
+    // Google Analytics (GA4) Configuration
+    if (typeof body.gaEnabled === 'boolean') updateFields.gaEnabled = body.gaEnabled;
+    if (typeof body.gaMeasurementId === 'string') updateFields.gaMeasurementId = body.gaMeasurementId.trim();
 
     if (Array.isArray(body.deliveryModes)) {
       updateFields.deliveryModes = mapDeliveryModes(body.deliveryModes);

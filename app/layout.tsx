@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 import StorefrontGlobalNav from "@/components/StorefrontGlobalNav";
 import TawkChat from "@/components/TawkChat";
 import ProductShareModal from "@/components/ProductShareModal";
@@ -218,6 +219,7 @@ export default function RootLayout({
         <JsonLd data={rootSchemaGraph} />
       </head>
       <body className="min-h-screen bg-white text-gray-900 antialiased flex flex-col justify-between">
+        <GoogleAnalytics />
         {children}
         <StorefrontGlobalNav />
         <TawkChat />

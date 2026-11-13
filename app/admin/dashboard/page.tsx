@@ -888,6 +888,9 @@ export default function AdminDashboard() {
     tawkEnabled: true,
     tawkPropertyId: '',
     tawkWidgetId: 'default',
+    // Google Analytics 4 (GA4) Configuration Defaults
+    gaEnabled: true,
+    gaMeasurementId: 'G-SBXHZ889KH',
   });
 
   // FedEx Live Rate Tester State
@@ -1387,6 +1390,8 @@ export default function AdminDashboard() {
           tawkEnabled: data.data.tawkEnabled !== false,
           tawkPropertyId: data.data.tawkPropertyId || '',
           tawkWidgetId: data.data.tawkWidgetId || 'default',
+          gaEnabled: data.data.gaEnabled !== false,
+          gaMeasurementId: data.data.gaMeasurementId || 'G-SBXHZ889KH',
         });
       }
     } catch (err) {
@@ -7158,6 +7163,46 @@ const compressImage = (file: File, maxWidth = 800, quality = 0.8): Promise<strin
                       />
                       <span className="text-[10px] text-gray-500 font-normal mt-0.5 block">
                         Default widget identifier is usually <code className="bg-gray-100 px-1 py-0.5 rounded">default</code>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Google Analytics 4 (GA4) Configuration */}
+                <div className="space-y-4 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50/50 to-white p-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#163B5C] flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-sky-600" />
+                        Google Analytics 4 (gtag.js)
+                      </h3>
+                      <p className="text-xs text-[#64748B] mt-0.5">
+                        Enterprise tracking for visitors, traffic sources, page views, and ecommerce purchases.
+                      </p>
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-200">
+                      <input
+                        type="checkbox"
+                        checked={paymentSettings.gaEnabled}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, gaEnabled: e.target.checked })}
+                        className="w-4 h-4 text-sky-600 rounded focus:ring-sky-500 accent-sky-600"
+                      />
+                      <span className="text-xs font-bold text-sky-900">GA4 Active</span>
+                    </label>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-1">
+                    <label className="text-xs font-bold text-[#163B5C]">
+                      Google Analytics Measurement ID (gtag ID)
+                      <input
+                        type="text"
+                        value={paymentSettings.gaMeasurementId}
+                        onChange={(e) => setPaymentSettings({ ...paymentSettings, gaMeasurementId: e.target.value })}
+                        placeholder="G-SBXHZ889KH"
+                        className="mt-1.5 w-full rounded-xl border border-[#E8EDF2] bg-white px-3 py-2 text-sm font-medium outline-none focus:border-sky-600"
+                      />
+                      <span className="text-[10px] text-gray-500 font-normal mt-0.5 block">
+                        GA4 Web Stream Measurement ID formatted as <code className="bg-gray-100 px-1 py-0.5 rounded">G-XXXXXXXXXX</code>
                       </span>
                     </label>
                   </div>

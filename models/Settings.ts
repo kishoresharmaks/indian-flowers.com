@@ -61,6 +61,9 @@ export interface ISettings extends Document {
   fedexCompanyName?: string;
   fedexContactName?: string;
   fedexEmail?: string;
+  // Google Analytics (GA4) Configuration
+  gaEnabled?: boolean;
+  gaMeasurementId?: string;
   // Tawk.to Live Chat Widget Configuration
   tawkEnabled?: boolean;
   tawkPropertyId?: string;
@@ -121,6 +124,9 @@ const SettingsSchema: Schema = new Schema(
     fedexCompanyName: { type: String, default: 'Malar Traders' },
     fedexContactName: { type: String, default: 'George Joseph' },
     fedexEmail: { type: String, default: 'indianflowers2020@gmail.com' },
+    // Google Analytics (GA4) Configuration Defaults
+    gaEnabled: { type: Boolean, default: true },
+    gaMeasurementId: { type: String, default: 'G-SBXHZ889KH' },
     // Tawk.to Live Chat Widget Configuration Defaults
     tawkEnabled: { type: Boolean, default: true },
     tawkPropertyId: { type: String, default: '' },
