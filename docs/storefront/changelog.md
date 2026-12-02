@@ -6,6 +6,26 @@ All storefront theme releases and staged milestones are recorded here alongside 
 
 ## [v2.0.0-dev] — In Progress (`feat/storefront-redesign`)
 
+### Stage 3 — Shared Contracts, UI Primitives & Layout Components (`2026-12-02`)
+- **Theme Version:** `2.0.0` (`development`)
+- **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 2 (`26663b2`)
+- **Changed / Added Files:**
+  - `components/storefront/shared/contracts/storefront.ts`
+  - `components/storefront/shared/data-adapters/catalogAdapter.ts`
+  - `components/storefront/themes/v2/ui/` (`Button.tsx`, `SectionHeading.tsx`, `Badge.tsx`, `Card.tsx`, `ProductSkeleton.tsx`, `EmptyState.tsx`, `index.ts`)
+  - `components/storefront/themes/v2/layout/` (`AnnouncementBar.tsx`, `StoreHeader.tsx`, `DesktopNav.tsx`, `MobileNav.tsx`, `MobileBottomNav.tsx`, `StoreFooter.tsx`, `index.ts`)
+  - `components/storefront/themes/v2/product/` (`ProductCard.tsx`, `ProductCarousel.tsx`, `index.ts`)
+- **New Visual Features:** Created `.sf-v2`-isolated UI primitives, sticky StoreHeader + mega-menu DesktopNav + accessible MobileNav + MobileBottomNav + StoreFooter, and ProductCard/ProductCarousel preserving all existing USD pricing, image optimization, stock/custom-order badges, wishlist/share, and category/product URLs.
+- **Bug Fixes:** None (existing `v1.0.0` routes untouched; `StorefrontGlobalNav.tsx` and state managers unchanged).
+- **Test Results:**
+  - `npx tsc --noEmit`: Passed (`exit 0`)
+  - `npm run build`: Passed (`exit 0`, 55/55 static pages generated)
+  - `npm test`: `61 passed, 1 failed` (known baseline failure in test #7 `config.pickupLocations.includes('Denver, CO')` vs protected `lib/companyConfig.ts`; zero regressions from Stage 3)
+  - Protected-file diff vs `storefront-v1.0.0`: Zero protected files modified.
+- **Known Issues:**
+  - Stage 4–6 homepage & catalog/cart/account views not yet wired; live routes continue rendering `v1.0.0` until Stage 4/5 integration (so live browser preview of `v2` components begins in Stage 4).
+  - Pre-existing test #7 `Denver, CO` assertion failure in protected `lib/companyConfig.ts`.
+
 ### Stage 2 — Design System & Release Scaffolding (`2026-12-02`)
 - **Theme Version:** `2.0.0` (`development`)
 - **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`)
