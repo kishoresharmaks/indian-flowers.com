@@ -1,0 +1,229 @@
+/* ==========================================================================
+ * Indian-Flowers.com Storefront V2 — Isolated Theme Stylesheet
+ *
+ * ALL styles are strictly scoped under `.sf-v2` so admin, billing, licensing,
+ * and existing v1 pages experience zero global CSS side effects.
+ * ========================================================================== */
+
+.sf-v2 {
+  /* Brand Greens */
+  --sf-v2-brand-950: #0b3b24;
+  --sf-v2-brand-900: #134633;
+  --sf-v2-brand-800: #1c563f;
+  --sf-v2-brand-700: #2f6b4f;
+  --sf-v2-brand-600: #3f8061;
+  --sf-v2-brand-100: #eaf2ec;
+  --sf-v2-brand-50: #f4f8f4;
+
+  /* Muted Floral Pink Accents */
+  --sf-v2-rose-700: #a83d5a;
+  --sf-v2-rose-600: #c85a78;
+  --sf-v2-rose-100: #fbecef;
+
+  /* Warm Ivory & Surfaces */
+  --sf-v2-ivory: #faf6f0;
+  --sf-v2-ivory-soft: #fbf9f4;
+  --sf-v2-surface: #ffffff;
+  --sf-v2-surface-tinted: #f4f8f4;
+
+  /* Typography & Borders */
+  --sf-v2-text: #18231f;
+  --sf-v2-text-muted: #5b655f;
+  --sf-v2-text-subtle: #737c75;
+  --sf-v2-border: #e5e7eb;
+  --sf-v2-border-warm: #e6dfd3;
+  --sf-v2-border-botanical: #d9e6dc;
+
+  /* Radii & Shadows */
+  --sf-v2-radius-xs: 6px;
+  --sf-v2-radius-sm: 10px;
+  --sf-v2-radius-md: 16px;
+  --sf-v2-radius-lg: 24px;
+  --sf-v2-shadow-card: 0 1px 3px rgba(11, 59, 36, 0.04), 0 1px 2px rgba(24, 35, 31, 0.04);
+  --sf-v2-shadow-card-hover: 0 12px 28px -8px rgba(11, 59, 36, 0.12), 0 4px 12px -4px rgba(24, 35, 31, 0.06);
+  --sf-v2-shadow-floating: 0 20px 44px -12px rgba(11, 59, 36, 0.16);
+
+  /* Motion */
+  --sf-v2-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sf-v2-duration-fast: 150ms;
+  --sf-v2-duration-normal: 240ms;
+  --sf-v2-duration-slow: 360ms;
+
+  font-family: var(--font-plus-jakarta), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--sf-v2-text);
+  background-color: var(--sf-v2-ivory);
+}
+
+/* Containers */
+.sf-v2 .sf-v2-container {
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+@media (min-width: 768px) {
+  .sf-v2 .sf-v2-container {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .sf-v2 .sf-v2-container {
+    padding-inline: 32px;
+  }
+}
+
+.sf-v2 .sf-v2-container-wide {
+  max-width: 1480px;
+}
+
+.sf-v2 .sf-v2-container-editorial {
+  max-width: 680px;
+}
+
+/* Scoped Typography Helpers */
+.sf-v2 .sf-v2-display {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  color: var(--sf-v2-brand-950);
+}
+
+.sf-v2 .sf-v2-h2 {
+  font-size: clamp(1.5rem, 2.8vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  color: var(--sf-v2-brand-900);
+}
+
+.sf-v2 .sf-v2-h3 {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--sf-v2-brand-900);
+}
+
+.sf-v2 .sf-v2-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sf-v2-rose-700);
+}
+
+/* Button Variants */
+.sf-v2 .sf-v2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--sf-v2-radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.015em;
+  transition:
+    background-color var(--sf-v2-duration-fast) var(--sf-v2-ease),
+    border-color var(--sf-v2-duration-fast) var(--sf-v2-ease),
+    color var(--sf-v2-duration-fast) var(--sf-v2-ease),
+    transform var(--sf-v2-duration-fast) var(--sf-v2-ease),
+    box-shadow var(--sf-v2-duration-fast) var(--sf-v2-ease);
+}
+
+.sf-v2 .sf-v2-btn:focus-visible {
+  outline: 2px solid var(--sf-v2-brand-700);
+  outline-offset: 2px;
+}
+
+.sf-v2 .sf-v2-btn-primary {
+  background-color: var(--sf-v2-brand-700);
+  color: #ffffff;
+}
+
+.sf-v2 .sf-v2-btn-primary:hover {
+  background-color: var(--sf-v2-brand-800);
+}
+
+.sf-v2 .sf-v2-btn-deep {
+  background-color: var(--sf-v2-brand-950);
+  color: #ffffff;
+}
+
+.sf-v2 .sf-v2-btn-deep:hover {
+  background-color: var(--sf-v2-brand-900);
+}
+
+.sf-v2 .sf-v2-btn-secondary {
+  background-color: var(--sf-v2-surface);
+  color: var(--sf-v2-brand-900);
+  border: 1px solid var(--sf-v2-brand-700);
+}
+
+.sf-v2 .sf-v2-btn-secondary:hover {
+  background-color: var(--sf-v2-surface-tinted);
+}
+
+.sf-v2 .sf-v2-btn-ghost {
+  background-color: transparent;
+  color: var(--sf-v2-brand-900);
+}
+
+.sf-v2 .sf-v2-btn-ghost:hover {
+  background-color: var(--sf-v2-brand-100);
+}
+
+.sf-v2 .sf-v2-btn-rose {
+  background-color: var(--sf-v2-rose-700);
+  color: #ffffff;
+}
+
+.sf-v2 .sf-v2-btn-rose:hover {
+  background-color: var(--sf-v2-rose-600);
+}
+
+/* Card Variants */
+.sf-v2 .sf-v2-card-product {
+  background-color: var(--sf-v2-surface);
+  border: 1px solid var(--sf-v2-border);
+  border-radius: var(--sf-v2-radius-md);
+  box-shadow: var(--sf-v2-shadow-card);
+  transition:
+    box-shadow var(--sf-v2-duration-normal) var(--sf-v2-ease),
+    transform var(--sf-v2-duration-normal) var(--sf-v2-ease),
+    border-color var(--sf-v2-duration-normal) var(--sf-v2-ease);
+}
+
+.sf-v2 .sf-v2-card-product:hover {
+  box-shadow: var(--sf-v2-shadow-card-hover);
+  border-color: var(--sf-v2-border-botanical);
+  transform: translateY(-2px);
+}
+
+.sf-v2 .sf-v2-card-editorial {
+  background-color: var(--sf-v2-ivory-soft);
+  border: 1px solid var(--sf-v2-border-warm);
+  border-radius: var(--sf-v2-radius-lg);
+  box-shadow: var(--sf-v2-shadow-card);
+}
+
+.sf-v2 .sf-v2-card-botanical {
+  background-color: var(--sf-v2-surface-tinted);
+  border: 1px solid var(--sf-v2-border-botanical);
+  border-radius: var(--sf-v2-radius-lg);
+  box-shadow: var(--sf-v2-shadow-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-v2 .sf-v2-btn,
+  .sf-v2 .sf-v2-card-product {
+    transition: none;
+  }
+  .sf-v2 .sf-v2-card-product:hover {
+    transform: none;
+  }
+}

@@ -22,7 +22,13 @@ graphify-out/
 
 # 2. Documentation, Specifications & Internal Notes
 *.md
-docs/
+docs/*
+!docs/storefront/
+docs/storefront/*
+!docs/storefront/versioning.md
+!docs/storefront/changelog.md
+!docs/storefront/v1-baseline.md
+!docs/storefront/v2-design-spec.md
 *.docx
 *.pdf
 *.csv
