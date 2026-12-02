@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Store, Heart, ShoppingBag, User } from 'lucide-react';
 
 interface MobileBottomNavProps {
@@ -21,10 +21,41 @@ export function WhatsAppFloatingButton({
   phone?: string;
   className?: string;
 }) {
+  const pathname = usePathname();
+  const [showOnMobile, setShowOnMobile] = useState(false);
+  const isProductRoute = pathname?.startsWith('/product/');
+
+  useEffect(() => {
+    const updateMobileVisibility = () => {
+      if (typeof window === 'undefined') return;
+      if (window.innerWidth >= 768) {
+        setShowOnMobile(true);
+        return;
+      }
+      if (pathname === '/') {
+        setShowOnMobile(window.scrollY >= 160);
+        return;
+      }
+      setShowOnMobile(true);
+    };
+
+    updateMobileVisibility();
+    window.addEventListener('scroll', updateMobileVisibility, { passive: true });
+    window.addEventListener('resize', updateMobileVisibility);
+    return () => {
+      window.removeEventListener('scroll', updateMobileVisibility);
+      window.removeEventListener('resize', updateMobileVisibility);
+    };
+  }, [pathname]);
+
   const cleanPhone = phone.replace(/[^0-9]/g, '');
   const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
     'Hello! I would like to inquire about fresh Indian flowers and wedding garlands.'
   )}`;
+  const mobileBottomClass = isProductRoute
+    ? 'bottom-[132px] sm:bottom-[72px]'
+    : 'bottom-[72px]';
+  const visibilityClass = showOnMobile ? 'flex' : 'hidden md:flex';
 
   return (
     <a
@@ -32,7 +63,7 @@ export function WhatsAppFloatingButton({
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"
-      className={`fixed bottom-[72px] right-4 z-40 flex h-[52px] w-[52px] md:h-14 md:w-14 items-center justify-center rounded-full bg-gradient-to-tr from-[#1EBE5D] to-[#25D366] text-white shadow-[0_8px_24px_rgba(37,211,102,0.45),0_2px_6px_rgba(0,0,0,0.12)] border-2 border-white hover:shadow-[0_10px_28px_rgba(37,211,102,0.65)] hover:scale-108 active:scale-95 transition-all duration-300 md:bottom-6 md:left-6 md:right-auto cursor-pointer group ${className}`}
+      className={`fixed ${mobileBottomClass} right-4 z-40 ${visibilityClass} h-[52px] w-[52px] md:h-14 md:w-14 items-center justify-center rounded-full bg-gradient-to-tr from-[#1EBE5D] to-[#25D366] text-white shadow-[0_8px_24px_rgba(37,211,102,0.45),0_2px_6px_rgba(0,0,0,0.12)] border-2 border-white hover:shadow-[0_10px_28px_rgba(37,211,102,0.65)] hover:scale-108 active:scale-95 transition-all duration-300 md:bottom-6 md:left-6 md:right-auto cursor-pointer group ${className}`}
       title="Chat with us on WhatsApp"
     >
       {/* Soft pulse glow ring behind the button */}

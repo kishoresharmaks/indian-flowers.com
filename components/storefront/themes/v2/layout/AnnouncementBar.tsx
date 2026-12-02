@@ -28,13 +28,13 @@ export default function AnnouncementBar({
         </div>
 
         {/* Center: Express Air & Overnight Promise */}
-        <div className="flex-1 flex items-center justify-center gap-2 text-center min-w-0">
+        <div className="flex-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center min-w-0">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-emerald-200 text-[9.5px] font-semibold uppercase tracking-[0.1em] shrink-0">
             <Truck className="w-3 h-3 text-emerald-200" aria-hidden="true" />
             <span>Express Air</span>
           </span>
-          <p className="text-[11px] sm:text-xs font-normal text-white/95 truncate">
-            Overnight Cold-Chain Delivery via{' '}
+          <p className="text-[11px] sm:text-xs font-normal text-white/95 leading-snug">
+            Overnight Cold-Chain via{' '}
             <strong className="font-semibold text-white">FedEx</strong> &amp;{' '}
             <strong className="font-semibold text-white">Southwest</strong>
           </p>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { MessageSquare } from 'lucide-react';
 
@@ -29,6 +29,36 @@ export default function TawkChat({
   const [isLoaded, setIsLoaded] = useState(false);
 
   const [readyToLoad, setReadyToLoad] = useState(false);
+  const [allowMobileFloating, setAllowMobileFloating] = useState(false);
+  const allowMobileFloatingRef = useRef(false);
+
+  // Keep mobile and tablet floating chat clear of hero typography, PDP sticky bars, and above-the-fold DeliveryChecker
+  useEffect(() => {
+    const updateFloatingVisibility = () => {
+      if (typeof window === 'undefined') return;
+      const w = window.innerWidth;
+      let nextVisible = true;
+      if (w < 768) {
+        if (pathname?.startsWith('/product/') && w < 640) {
+          nextVisible = false;
+        } else if (pathname === '/') {
+          nextVisible = window.scrollY >= 160;
+        }
+      } else if (w < 1024 && pathname === '/') {
+        nextVisible = window.scrollY >= 260;
+      }
+      allowMobileFloatingRef.current = nextVisible;
+      setAllowMobileFloating(nextVisible);
+    };
+
+    updateFloatingVisibility();
+    window.addEventListener('scroll', updateFloatingVisibility, { passive: true });
+    window.addEventListener('resize', updateFloatingVisibility);
+    return () => {
+      window.removeEventListener('scroll', updateFloatingVisibility);
+      window.removeEventListener('resize', updateFloatingVisibility);
+    };
+  }, [pathname]);
 
   // Defer Tawk script bootstrapping until user interaction or post-load idle window so it does not block initial LCP/TBT
   useEffect(() => {
@@ -163,11 +193,13 @@ export default function TawkChat({
 
     window.Tawk_API.onLoad = function () {
       setIsLoaded(true);
-      if (window.Tawk_API?.showWidget) {
-        try {
-          window.Tawk_API.showWidget();
-        } catch {}
-      }
+      try {
+        if (allowMobileFloatingRef.current) {
+          window.Tawk_API?.showWidget?.();
+        } else {
+          window.Tawk_API?.hideWidget?.();
+        }
+      } catch {}
       syncCustomerAttributes();
     };
 
@@ -185,9 +217,14 @@ export default function TawkChat({
       s1.charset = 'UTF-8';
       s1.setAttribute('crossorigin', '*');
       document.body.appendChild(s1);
-    } else if (window.Tawk_API?.showWidget) {
+    } else {
+      setIsLoaded(true);
       try {
-        window.Tawk_API.showWidget();
+        if (allowMobileFloatingRef.current) {
+          window.Tawk_API?.showWidget?.();
+        } else {
+          window.Tawk_API?.hideWidget?.();
+        }
       } catch {}
     }
 
@@ -195,6 +232,28 @@ export default function TawkChat({
       window.removeEventListener('customer-auth-changed', syncCustomerAttributes);
     };
   }, [pathname, readyToLoad, config.enabled, config.propertyId, config.widgetId]);
+
+  // Synchronize live Tawk.to widget visibility with mobile scroll/route guards
+  useEffect(() => {
+    if (!isLoaded || typeof window === 'undefined' || !window.Tawk_API) return;
+    if (
+      !pathname ||
+      pathname.startsWith('/admin') ||
+      pathname.startsWith('/setup') ||
+      pathname.startsWith('/login') ||
+      pathname.startsWith('/register') ||
+      !config.enabled
+    ) {
+      return;
+    }
+    try {
+      if (allowMobileFloating) {
+        window.Tawk_API.showWidget?.();
+      } else {
+        window.Tawk_API.hideWidget?.();
+      }
+    } catch {}
+  }, [isLoaded, allowMobileFloating, pathname, config.enabled]);
 
   // NEVER render on admin, setup, or customer auth routes
   if (
@@ -216,8 +275,10 @@ export default function TawkChat({
   // Stacked cleanly on the left side above WhatsApp
   return (
     <div
-      className="fixed bottom-[72px] left-4 md:bottom-[92px] md:left-6 z-40 transition-all duration-300"
-      style={{ display: config.enabled ? 'block' : 'none' }}
+      className={`fixed bottom-[70px] left-3 sm:left-4 md:bottom-[92px] md:left-6 z-40 transition-all duration-300 ${
+        allowMobileFloating ? 'block' : 'hidden'
+      }`}
+      style={{ display: config.enabled ? undefined : 'none' }}
     >
       <button
         type="button"
@@ -240,16 +301,15 @@ export default function TawkChat({
         }}
         aria-label="Live Florist Chat"
         title="Live Florist Chat (Online)"
-        className="group flex items-center cursor-pointer active:scale-95 transition-all duration-200 h-[42px] px-3.5 gap-2 rounded-full bg-gradient-to-r from-[#0B3B24] to-[#134633] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(11,59,36,0.35)] border-2 border-white/90 hover:scale-105 md:h-[52px] md:px-4 md:py-2 md:gap-3 md:rounded-full md:border md:border-white/30 md:shadow-[0_10px_28px_rgba(11,59,36,0.35),0_2px_8px_rgba(0,0,0,0.1)] md:hover:border-white/60 md:hover:shadow-[0_14px_36px_rgba(11,59,36,0.5)] md:hover:-translate-y-0.5 md:hover:scale-100"
+        className="group flex items-center justify-center cursor-pointer active:scale-95 transition-all duration-200 h-11 w-11 rounded-full bg-gradient-to-r from-[#0B3B24] to-[#134633] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(11,59,36,0.35)] border-2 border-white/90 hover:scale-105 md:w-auto md:h-[52px] md:px-4 md:py-2 md:gap-3 md:rounded-full md:border md:border-white/30 md:shadow-[0_10px_28px_rgba(11,59,36,0.35),0_2px_8px_rgba(0,0,0,0.1)] md:hover:border-white/60 md:hover:shadow-[0_14px_36px_rgba(11,59,36,0.5)] md:hover:-translate-y-0.5 md:hover:scale-100"
       >
-        {/* Mobile View (Preserved exactly as-is) */}
-        <span className="flex md:hidden items-center gap-2">
-          <span className="relative flex h-2 w-2">
+        {/* Mobile View: Compact circular trigger so it never overlaps centered mobile typography */}
+        <span className="relative flex md:hidden items-center justify-center">
+          <MessageSquare className="w-5 h-5 text-emerald-300" aria-hidden="true" />
+          <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400 border border-[#0B3B24]" />
           </span>
-          <MessageSquare className="w-4 h-4 text-emerald-300" />
-          <span className="tracking-wide">Live Chat</span>
         </span>
 
         {/* Desktop View (Refined brand concierge) */}

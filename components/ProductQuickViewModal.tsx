@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   X,
   ShoppingBag,
@@ -15,6 +16,7 @@ import {
   Share2,
   ZoomIn,
   Flower2,
+  ArrowRight,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
 import { DEFAULT_FLORAL_PLACEHOLDER } from '@/lib/placeholderImage';
@@ -418,10 +420,20 @@ export default function ProductQuickViewModal({
             </button>
           </div>
 
-          {/* Subtle Trust Note */}
-          <div className="flex items-center justify-center gap-1 text-[10px] text-gray-500 font-medium">
-            <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
-            <span>Insulated cold ice-gel • 100% fresh delivery across USA</span>
+          {/* View Full Product Page + Trust Note */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+            <Link
+              href={`/product/${product.slug || product._id}`}
+              onClick={onClose}
+              className="inline-flex items-center gap-1 font-semibold text-[#0B3B24] hover:text-[#1C563F] underline underline-offset-4"
+            >
+              <span>View Full Product Page</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </Link>
+            <span className="inline-flex items-center gap-1 text-[10px] text-gray-500 font-medium">
+              <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+              <span>USA Fresh</span>
+            </span>
           </div>
         </div>
       </div>
@@ -710,10 +722,20 @@ export default function ProductQuickViewModal({
               </button>
             </div>
 
-            {/* Subtle Trust Assurance */}
-            <div className="flex items-center justify-center gap-1.5 text-[10.5px] sm:text-[11px] text-gray-500 font-medium">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Cold ice-gel packed • Guaranteed 100% fresh delivery across USA</span>
+            {/* View Full Product Page + Subtle Trust Assurance */}
+            <div className="flex items-center justify-between gap-3 pt-0.5 text-[11px]">
+              <Link
+                href={`/product/${product.slug || product._id}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 font-semibold text-[#0B3B24] hover:text-[#1C563F] underline underline-offset-4 shrink-0"
+              >
+                <span>View Full Product Page</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+              <span className="flex items-center gap-1.5 text-[10.5px] sm:text-[11px] text-gray-500 font-medium truncate">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Cold ice-gel packed • 100% fresh USA delivery</span>
+              </span>
             </div>
           </div>
         </div>

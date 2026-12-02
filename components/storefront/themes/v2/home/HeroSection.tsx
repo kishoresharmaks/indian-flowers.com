@@ -76,14 +76,15 @@ export default function HeroSection({
     onShopClick();
   };
 
-  const hasMobileBanner = activeSlides.some((s) => Boolean(s.mobileImage));
+  const currentSlideData = activeSlides[currentSlide] || activeSlides[0];
+  const hasMobileBanner = Boolean(currentSlideData?.mobileImage);
   const sliderAspectClass = hasMobileBanner
-    ? 'aspect-[750/850] sm:aspect-[1920/650] max-h-[520px] sm:max-h-[480px]'
+    ? 'aspect-[750/850] sm:aspect-[1920/650] max-h-[440px] sm:max-h-[480px]'
     : 'aspect-[16/9] sm:aspect-[1920/650] max-h-[340px] sm:max-h-[480px]';
 
   return (
-    <section className="w-full bg-[var(--sf-v2-ivory)] pt-4 sm:pt-6 pb-6 sm:pb-8 border-b border-[var(--sf-v2-border-warm)]">
-      <div className="sf-v2-container space-y-5 sm:space-y-6">
+    <section className="w-full bg-[var(--sf-v2-ivory)] pt-3 sm:pt-6 pb-6 sm:pb-8 border-b border-[var(--sf-v2-border-warm)]">
+      <div className="sf-v2-container space-y-3.5 sm:space-y-6">
         {/* Editorial Banner Frame (Matched to app/page.tsx LCP Preload) */}
         <div
           className="relative w-full rounded-[var(--sf-v2-radius-lg)] overflow-hidden border border-[var(--sf-v2-border-warm)] bg-[var(--sf-v2-ivory-soft)] select-none group"
@@ -192,33 +193,36 @@ export default function HeroSection({
               >
                 <ChevronRight className="w-5 h-5" aria-hidden="true" />
               </button>
-
-              <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--sf-v2-brand-950)]/70 backdrop-blur-xs">
-                {activeSlides.map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMountExtraSlides(true);
-                      setCurrentSlide(idx);
-                    }}
-                    aria-label={`View banner ${idx + 1}`}
-                    aria-current={idx === currentSlide ? 'true' : undefined}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === currentSlide ? 'w-6 bg-white' : 'w-2 bg-white/50 hover:bg-white/80'
-                    }`}
-                  />
-                ))}
-              </div>
             </>
           )}
         </div>
 
+        {activeSlides.length > 1 && (
+          <div className="flex items-center justify-center gap-1.5 -mt-1">
+            {activeSlides.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setMountExtraSlides(true);
+                  setCurrentSlide(idx);
+                }}
+                aria-label={`View banner ${idx + 1}`}
+                aria-current={idx === currentSlide ? 'true' : undefined}
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  idx === currentSlide
+                    ? 'w-6 bg-[var(--sf-v2-brand-900)]'
+                    : 'w-2 bg-[var(--sf-v2-brand-900)]/25 hover:bg-[var(--sf-v2-brand-900)]/50'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+
         {/* Editorial Headline & Primary Actions */}
-        <div className="max-w-4xl mx-auto text-center space-y-4 pt-1">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--sf-v2-surface)] border border-[var(--sf-v2-border-warm)] text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--sf-v2-rose-700)]">
-            <Leaf className="w-3.5 h-3.5 text-[var(--sf-v2-brand-700)]" aria-hidden="true" />
+        <div className="max-w-4xl mx-auto text-center space-y-3 sm:space-y-4 pt-0.5">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1 rounded-full bg-[var(--sf-v2-surface)] border border-[var(--sf-v2-border-warm)] text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] sm:tracking-[0.12em] text-[var(--sf-v2-rose-700)] whitespace-nowrap">
+            <Leaf className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[var(--sf-v2-brand-700)] shrink-0" aria-hidden="true" />
             <span>Handcrafted Florals &bull; Delivered Across the USA</span>
           </div>
 

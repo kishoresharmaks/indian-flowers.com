@@ -217,7 +217,7 @@ export default function ProductDetail({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-gray-900 font-jakarta selection:bg-emerald-100 selection:text-emerald-900 pb-20 md:pb-12">
+    <div className="min-h-screen bg-[#FAF9F6] text-gray-900 font-jakarta selection:bg-emerald-100 selection:text-emerald-900 pb-32 sm:pb-20 md:pb-12">
       {/* 1. TOP BREADCRUMB NAVIGATION */}
       <div className="bg-white border-b border-stone-200/80 sticky top-0 md:static z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
@@ -843,8 +843,8 @@ export default function ProductDetail({
         )}
       </div>
 
-      {/* 5. MOBILE FLOATING STICKY ACTION BAR */}
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200/90 px-4 py-2.5 sm:hidden flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+      {/* 5. MOBILE FLOATING STICKY ACTION BAR (stacked above MobileBottomNav) */}
+      <div className="fixed bottom-[60px] inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200/90 px-4 py-2.5 sm:hidden flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-10 h-10 rounded-lg overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
             <img

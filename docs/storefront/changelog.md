@@ -6,6 +6,29 @@ All storefront theme releases and staged milestones are recorded here alongside 
 
 ## [v2.0.0-dev] — In Progress (`feat/storefront-redesign`)
 
+### Stage 6 — Responsive Refinement & Visual Polish (`2026-12-02`)
+- **Theme Version:** `2.0.0` (`development`)
+- **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 5 (`8c6b90d`)
+- **Changed Files:**
+  - `components/TawkChat.tsx` (compact circular mobile chat trigger `< md`, synced live Tawk.to visibility & SPA script reload detection so floating chat clears above-the-fold hero typography `< 160px` on mobile `/`, `EventDeliveryChecker` `< 260px` on tablet `768px–1023px` `/`, and PDP sticky bar `< 640px` `/product/[id]`, then reappears on scroll; desktop `>= 1024px` unchanged)
+  - `components/MobileBottomNav.tsx` (aligned `WhatsAppFloatingButton` visibility above the fold `< 160px` on mobile `/` and positioned at `bottom-[132px] sm:bottom-[72px]` on `/product/` routes so it clears the PDP sticky action bar)
+  - `components/ProductDetail.tsx` (stacked mobile sticky action bar at `bottom-[60px]` above `MobileBottomNav` and increased root bottom padding `pb-32` `< sm`)
+  - `components/storefront/themes/v2/home/HeroSection.tsx` (per-active-slide `mobileImage` aspect calculation preventing portrait stretching of landscape-only slides, moved banner pagination indicator cleanly below image frame, single-line mobile eyebrow pill)
+  - `components/storefront/themes/v2/layout/AnnouncementBar.tsx` (replaced mobile ellipsis truncation with wrapped concise `"Overnight Cold-Chain via FedEx & Southwest"`)
+  - `components/storefront/themes/v2/layout/StoreHeader.tsx` (tightened mobile header gaps and logo container min-width for `360px` viewports)
+  - `components/ProductQuickViewModal.tsx` (added `"View Full Product Page"` `<Link>` to `/product/${product.slug || product._id}` in both mobile and desktop footers)
+  - `components/WishlistDrawer.tsx` (added `Escape` key handler calling `onClose()`)
+- **Test Results:**
+  - `npx tsc --noEmit`: Passed (`exit 0`)
+  - `npm run build`: Passed (`exit 0`, `55/55` static pages generated)
+  - `npm test`: `61 passed, 1 failed` (`exit 1`; pre-existing failure in test #7 `config.pickupLocations.includes('Denver, CO')` vs protected `lib/companyConfig.ts`; zero regressions)
+  - `git diff --check`: Passed (`exit 0`)
+  - 7-Viewport Browser Matrix (`360×800`, `390×844`, `430×932`, `768×1024`, `1024×768`, `1440×900`, `1920×1080`) + Stage 5 routes (`/shop`, `/product/[id]`, `/product-category/[slug]`, `/login`, `/register`, `/about`, `/contact`, `/blog`, `/policy/shipping-policy`, `/checkout/success`, `/admin/login`): Passed with zero horizontal overflow, verified Quick View -> PDP link, `WishlistDrawer` `Escape`, `CartDrawer` add/qty/remove, and confirmed admin isolation.
+- **Known Issues (Unmodified Protected Scope):**
+  - Pre-existing React DOM warning `Invalid DOM property 'fetchpriority'` from protected `app/page.tsx`.
+  - Pre-existing `Denver, CO` assertion failure in `npm test` against protected `lib/companyConfig.ts`.
+  - `[GSI_LOGGER]: The given origin is not allowed for the given client ID.` console message on `/register` under `localhost`.
+
 ### Stage 5 — Shopping, Product, Account & Informational Pages (`2026-12-02`)
 - **Theme Version:** `2.0.0` (`development`)
 - **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 4 (`f3f4570`)

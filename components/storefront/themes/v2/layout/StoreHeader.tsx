@@ -230,25 +230,25 @@ export default function StoreHeader({
               : 'bg-[var(--sf-v2-surface)]'
           }`}
         >
-          <div className="sf-v2-container py-2.5 sm:py-3">
-            <div className="flex items-center justify-between gap-3 sm:gap-6">
+          <div className="sf-v2-container py-2 sm:py-3">
+            <div className="flex items-center justify-between gap-2 sm:gap-6">
               {/* Mobile Menu Trigger */}
-              <div className="flex items-center md:hidden">
+              <div className="flex items-center md:hidden shrink-0">
                 <button
                   ref={menuTriggerRef}
                   type="button"
                   onClick={() => setMenuOpen(!isMobileMenuOpen)}
                   aria-label="Toggle navigation menu"
                   aria-expanded={isMobileMenuOpen}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-2 -ml-1 rounded-xl text-[var(--sf-v2-brand-950)] hover:bg-[var(--sf-v2-brand-100)] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 -ml-1 rounded-xl text-[var(--sf-v2-brand-950)] hover:bg-[var(--sf-v2-brand-100)] transition-colors cursor-pointer"
                 >
                   <Menu className="w-5 h-5" aria-hidden="true" />
-                  <span className="text-xs font-bold tracking-wider uppercase">Menu</span>
+                  <span className="text-[11px] sm:text-xs font-bold tracking-wider uppercase">Menu</span>
                 </button>
               </div>
 
               {/* Brand Logo */}
-              <div className="flex flex-1 md:flex-initial justify-center md:justify-start items-center shrink-0">
+              <div className="flex flex-1 md:flex-initial justify-center md:justify-start items-center min-w-0">
                 <BrandLogo
                   storeName={storeName}
                   storeTagline={storeTagline}
