@@ -4,6 +4,8 @@ import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import confetti from 'canvas-confetti';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreFooter } from '@/components/storefront/themes/v2/layout';
 import BrandLogo from '@/components/BrandLogo';
 import { formatCurrency } from '@/lib/currency';
 import { trackPurchase } from '@/lib/gtag';
@@ -187,38 +189,41 @@ function CheckoutSuccessContent() {
 
   if (status === 'no_session') {
     return (
-      <div className="min-h-screen bg-[#FAF6F0] flex flex-col justify-center items-center px-4 py-12">
-        <div className="bg-white p-8 sm:p-10 rounded-2xl shadow-sm border border-stone-200 max-w-md w-full text-center">
-          <div className="w-14 h-14 bg-rose-50 text-[#C85A78] rounded-full flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="w-7 h-7" />
+      <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between">
+        <main className="flex-1 flex flex-col justify-center items-center px-4 py-12">
+          <div className="sf-v2-card-editorial p-8 sm:p-10 max-w-md w-full text-center">
+            <div className="w-14 h-14 bg-[var(--sf-v2-rose-100)] text-[var(--sf-v2-rose-700)] rounded-full flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-7 h-7" />
+            </div>
+            <h1 className="sf-v2-h3 mb-2">No Active Order Session</h1>
+            <p className="text-sm text-[var(--sf-v2-text-muted)] mb-6 leading-relaxed">
+              We couldn’t find an active checkout session. If you recently placed an order, you can view your order history in your account.
+            </p>
+            <div className="space-y-3">
+              <Link
+                href="/"
+                className="sf-v2-btn sf-v2-btn-deep w-full py-3 px-4 text-sm"
+              >
+                Return to Store
+              </Link>
+              <Link
+                href="/account"
+                className="sf-v2-btn sf-v2-btn-secondary w-full py-3 px-4 text-sm"
+              >
+                Go to My Account
+              </Link>
+            </div>
           </div>
-          <h2 className="text-xl font-bold text-stone-900 mb-2">No Active Order Session</h2>
-          <p className="text-sm text-stone-600 mb-6 leading-relaxed">
-            We couldn’t find an active checkout session. If you recently placed an order, you can view your order history in your account.
-          </p>
-          <div className="space-y-3">
-            <Link
-              href="/"
-              className="block w-full py-3 px-4 bg-[#0B3B24] hover:bg-[#134633] text-white rounded-xl font-semibold text-sm transition-colors text-center"
-            >
-              Return to Store
-            </Link>
-            <Link
-              href="/account"
-              className="block w-full py-3 px-4 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl font-semibold text-sm transition-colors text-center"
-            >
-              Go to My Account
-            </Link>
-          </div>
-        </div>
+        </main>
+        <StoreFooter />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-stone-800 flex flex-col font-sans">
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between font-sans">
       {/* Brand Header */}
-      <header className="bg-white border-b border-stone-200 py-4 px-4 sm:px-8 sticky top-0 z-20 shadow-2xs">
+      <header className="bg-[var(--sf-v2-surface)] border-b border-[var(--sf-v2-border-warm)] py-4 px-4 sm:px-8 sticky top-0 z-20">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <BrandLogo size="md" />
           <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-stone-600">
@@ -497,6 +502,8 @@ function CheckoutSuccessContent() {
           </div>
         </div>
       </main>
+
+      <StoreFooter />
     </div>
   );
 }

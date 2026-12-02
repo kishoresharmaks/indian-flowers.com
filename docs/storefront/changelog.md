@@ -6,6 +6,27 @@ All storefront theme releases and staged milestones are recorded here alongside 
 
 ## [v2.0.0-dev] — In Progress (`feat/storefront-redesign`)
 
+### Stage 5 — Shopping, Product, Account & Informational Pages (`2026-12-02`)
+- **Theme Version:** `2.0.0` (`development`)
+- **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 4 (`f3f4570`)
+- **Changed Files:**
+  - `app/shop/ShopClientPage.tsx` (`.sf-v2` wrapper, `StoreHeader`, `StoreFooter`, V2 `ProductCard`, `EmptyState`, preserved SSR query/pagination/filters)
+  - `app/product-category/[slug]/CategoryClientPage.tsx` (`.sf-v2` wrapper, `StoreHeader`, `StoreFooter`, V2 `ProductCard`, `EmptyState`, V2 editorial hero card, preserved subcategory pills/pagination)
+  - `app/product/[id]/ProductClientRedirect.tsx` & `components/ProductDetail.tsx` (`.sf-v2` wrapper, `StoreHeader`, `StoreFooter`, V2 `ProductCard` for related items, preserved variants/pricing/wishlist/CustomOrderModal/lightbox)
+  - `app/account/page.tsx`, `app/login/page.tsx`, `app/register/page.tsx` (`.sf-v2` wrapper, `StoreHeader`, `StoreFooter`, V2 editorial cards while preserving Google Sign-In, redirects, validation, profile/orders/loyalty)
+  - `app/checkout/success/page.tsx` (`.sf-v2` wrapper, V2 cards/buttons, `StoreFooter`, preserved Stripe polling & GA4 tracking)
+  - `app/about/page.tsx`, `app/contact/page.tsx`, `app/blog/page.tsx`, `app/blog/[slug]/page.tsx`, `app/policy/[slug]/page.tsx` (`.sf-v2` wrapper, `StoreHeader`, `StoreFooter`, consistent botanical/ivory framing while preserving JSON-LD, metadata, and contact API)
+- **Bug Fixes:** None.
+- **Test Results:**
+  - `npx tsc --noEmit`: Passed (`exit 0`)
+  - `npm run build`: Passed (`exit 0`, 55/55 static pages generated)
+  - `npm test`: `61 passed, 1 failed` (known baseline failure in test #7 `config.pickupLocations.includes('Denver, CO')` vs protected `lib/companyConfig.ts`; zero regressions)
+  - `git diff --check`: Passed (`exit 0`)
+  - Protected-file diff vs `storefront-v1.0.0`: Zero protected files modified.
+- **Known Issues:**
+  - Stage 6 responsive polish (`360px`–`1920px`) & Stage 7 full QA/RC pending.
+  - Pre-existing test #7 `Denver, CO` assertion failure in protected `lib/companyConfig.ts`.
+
 ### Stage 4 — V2 Homepage Redesign (`2026-12-02`)
 - **Theme Version:** `2.0.0` (`development`)
 - **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 3 (`1df88a5`)

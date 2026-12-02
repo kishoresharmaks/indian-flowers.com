@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { getMinDeliveryDateString, MIN_DELIVERY_LEAD_DAYS } from '@/lib/dateUtils';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import {
   Phone,
   Mail,
@@ -73,12 +73,12 @@ export default function ContactPage() {
   const minEventDate = getMinDeliveryDateString(MIN_DELIVERY_LEAD_DAYS);
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] flex flex-col justify-between font-sans">
-      <Header />
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between font-sans">
+      <StoreHeader />
 
       <main className="flex-1">
         {/* Hero Header */}
-        <section className="bg-[#0B3B24] text-white py-12 sm:py-16 border-b border-emerald-900/60">
+        <section className="bg-[var(--sf-v2-brand-950)] text-white py-12 sm:py-16 border-b border-white/10">
           <div className="w-full max-w-7xl xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-3">
             <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.16em] text-[#8FE7B8]">
               We Are Here To Help
@@ -366,7 +366,7 @@ export default function ContactPage() {
         </section>
       </main>
 
-      <Footer />
+      <StoreFooter />
     </div>
   );
 }

@@ -20,8 +20,8 @@ import {
   Users2,
   Compass,
 } from 'lucide-react';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import JsonLd from '@/components/JsonLd';
 import { getSiteUrl } from '@/lib/siteUrl';
 import { buildMetadata, SITE_BRAND } from '@/lib/seo';
@@ -223,12 +223,12 @@ export default async function AboutPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0]/60 text-[#111827] flex flex-col justify-between">
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between">
       {/* Schema.org Structured Data */}
       <JsonLd data={getAboutJsonLd(siteUrl)} />
 
       {/* Global Header */}
-      <Header
+      <StoreHeader
         categories={categoriesData.mainCategories}
         storeName={storeSettings?.siteName}
         storeTagline={storeSettings?.tagline}
@@ -676,7 +676,7 @@ export default async function AboutPage() {
       </main>
 
       {/* Global Storefront Footer */}
-      <Footer
+      <StoreFooter
         categories={categoriesData.mainCategories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

@@ -3,9 +3,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Header, { HeaderCategoryItem } from '@/components/Header';
-import Footer from '@/components/Footer';
-import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import type { HeaderCategoryItem } from '@/components/Header';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
+import { ProductCard } from '@/components/storefront/themes/v2/product';
+import { EmptyState } from '@/components/storefront/themes/v2/ui';
+import type { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
@@ -259,8 +262,8 @@ export default function CategoryClientPage({
   })();
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between selection:bg-[#0B3B24] selection:text-white font-[family-name:var(--font-plus-jakarta)]">
-      <Header
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between selection:bg-[var(--sf-v2-brand-950)] selection:text-white">
+      <StoreHeader
         cartItemCount={cartItemCount}
         wishlistCount={wishlist.length}
         onCartClick={() => window.dispatchEvent(new Event('open-cart'))}
@@ -275,7 +278,7 @@ export default function CategoryClientPage({
         storeEmail={storeSettings?.contactEmail}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+      <main className="flex-1 sf-v2-container py-6 sm:py-10">
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="mb-6">
           <ol className="flex items-center space-x-2 text-xs sm:text-sm text-stone-500">
@@ -316,26 +319,25 @@ export default function CategoryClientPage({
           </ol>
         </nav>
 
-        {/* Hero Header */}
-        <div className="relative rounded-2xl sm:rounded-3xl bg-gradient-to-br from-[#0B3B24] via-[#134633] to-[#1C563F] text-white p-6 sm:p-10 lg:p-12 mb-6 sm:mb-8 overflow-hidden shadow-xl">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(200,90,120,0.15),transparent_50%)] pointer-events-none" />
-          <div className="relative z-10 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-white/10 text-emerald-200 border border-white/10 mb-3">
+        {/* Editorial Category Hero Card */}
+        <div className="sf-v2-card-botanical p-6 sm:p-10 lg:p-12 mb-6 sm:mb-8">
+          <div className="max-w-3xl space-y-3">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-[0.12em] bg-[var(--sf-v2-surface)] text-[var(--sf-v2-rose-700)] border border-[var(--sf-v2-border-botanical)]">
               <Sparkles className="w-3.5 h-3.5" />
               {isSubcategory && parentCategory
                 ? `${parentCategory.name} • Handcrafted Floral`
                 : 'Fresh Indian Floral Collection'}
             </span>
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white mb-3">
+            <h1 className="sf-v2-display">
               {categoryName}
             </h1>
-            <p className="text-sm sm:text-base text-emerald-100/90 leading-relaxed font-normal">
+            <p className="text-sm sm:text-base text-[var(--sf-v2-text-muted)] leading-relaxed font-normal">
               {categoryDescription ||
                 (isSubcategory && parentCategory
                   ? `Explore our handcrafted collection of authentic ${categoryName.toLowerCase()} from our ${parentCategory.name.toLowerCase()} selection. Shipped fresh via priority cold-chain delivery nationwide across the United States.`
                   : `Explore our handcrafted collection of authentic ${categoryName.toLowerCase()}. Shipped fresh via priority cold-chain delivery nationwide across the United States.`)}
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-emerald-200/80">
+            <div className="pt-1 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm font-medium text-[var(--sf-v2-brand-900)]">
               <span>{totalCount} {totalCount === 1 ? 'Product Available' : 'Products Available'}</span>
               <span>•</span>
               <span>100% Guaranteed Freshness</span>
@@ -539,23 +541,15 @@ export default function CategoryClientPage({
             )}
           </>
         ) : (
-          <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center max-w-lg mx-auto my-12 shadow-sm">
-            <div className="w-16 h-16 mx-auto mb-4 bg-emerald-50 text-[#0B3B24] rounded-full flex items-center justify-center">
-              <ShoppingBag className="w-8 h-8" />
-            </div>
-            <h2 className="text-lg font-bold text-stone-900 mb-2">
-              Fresh Inventory Arriving Soon
-            </h2>
-            <p className="text-sm text-stone-500 mb-6">
-              We are currently handcrafting new arrangements for {categoryName}. Check back shortly or browse our other festive collections.
-            </p>
-            <Link
-              href="/shop"
-              className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#0B3B24] text-white text-sm font-semibold hover:bg-[#1C563F] transition-all"
-            >
-              Browse All Collections
-            </Link>
-          </div>
+          <EmptyState
+            icon={<ShoppingBag className="w-6 h-6" />}
+            eyebrow="Collection Update"
+            title="Fresh Inventory Arriving Soon"
+            description={`We are currently handcrafting new arrangements for ${categoryName}. Check back shortly or browse our other festive collections.`}
+            actionLabel="Browse All Collections"
+            actionHref="/shop"
+            className="my-12"
+          />
         )}
       </main>
 
@@ -571,7 +565,7 @@ export default function CategoryClientPage({
         cartGrandTotal={cartGrandTotal}
         onOpenCart={() => window.dispatchEvent(new Event('open-cart'))}
       />
-      <Footer
+      <StoreFooter
         categories={categories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

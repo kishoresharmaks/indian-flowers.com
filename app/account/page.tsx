@@ -3,8 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import BrandLogo from '@/components/BrandLogo';
 import LotusLoader from '@/components/LotusLoader';
 import {
@@ -186,14 +186,14 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] flex flex-col justify-between font-sans pb-16 md:pb-0">
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between font-sans pb-16 md:pb-0">
       {/* Storefront Header */}
-      <Header customer={customer} onCustomerChange={setCustomer} />
+      <StoreHeader customer={customer} onCustomerChange={setCustomer} />
 
       {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto p-3.5 sm:p-6 my-4 sm:my-6">
         {/* Welcome Card */}
-        <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 sm:p-6 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="sf-v2-card-editorial p-4 sm:p-6 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 sm:gap-4">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-lg sm:text-xl font-bold text-[#0B3B24] shrink-0 shadow-2xs">
               {customer?.name ? customer.name.charAt(0).toUpperCase() : 'U'}
@@ -762,7 +762,7 @@ export default function AccountPage() {
       </main>
 
       {/* Storefront Footer */}
-      <Footer />
+      <StoreFooter />
     </div>
   );
 }

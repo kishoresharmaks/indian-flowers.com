@@ -3,8 +3,8 @@
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import BrandLogo from '@/components/BrandLogo';
 import LotusLoader from '@/components/LotusLoader';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
@@ -153,13 +153,13 @@ function RegisterFormContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] flex flex-col justify-between font-sans pb-16 md:pb-0">
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between font-sans pb-16 md:pb-0">
       {/* Storefront Header */}
-      <Header />
+      <StoreHeader />
 
       {/* Main Registration Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6 my-8">
-        <div className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-xl p-6 sm:p-8">
+        <div className="w-full max-w-2xl bg-[var(--sf-v2-surface)] rounded-[var(--sf-v2-radius-lg)] border border-[var(--sf-v2-border-warm)] p-6 sm:p-8" style={{ boxShadow: 'var(--sf-v2-shadow-floating)' }}>
           {/* Checkout Notice */}
           {isFromCheckout && (
             <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200/90 rounded-xl flex items-start gap-3 text-xs sm:text-sm text-[#0B3B24]">
@@ -576,7 +576,7 @@ function RegisterFormContent() {
       </main>
 
       {/* Storefront Footer */}
-      <Footer />
+      <StoreFooter />
     </div>
   );
 }

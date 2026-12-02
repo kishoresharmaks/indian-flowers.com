@@ -7,8 +7,8 @@ import Policy, { IPolicy } from '@/models/Policy';
 import { DEFAULT_POLICIES } from '@/lib/defaultPolicies';
 import PolicyContentRenderer from '@/components/policies/PolicyContentRenderer';
 import PrintPolicyButton from '@/components/policies/PrintPolicyButton';
-import Footer from '@/components/Footer';
-import Header from '@/components/Header';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import BrandLogo from '@/components/BrandLogo';
 import JsonLd from '@/components/JsonLd';
 import { getSiteUrl } from '@/lib/siteUrl';
@@ -149,10 +149,10 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0]/60 text-stone-900 font-sans flex flex-col justify-between pb-16 md:pb-0">
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] font-sans flex flex-col justify-between pb-16 md:pb-0">
       <JsonLd data={policyJsonLd} />
       {/* Storefront Header */}
-      <Header
+      <StoreHeader
         categories={categoriesData.mainCategories}
         storeName={storeSettings?.siteName}
         storeTagline={storeSettings?.tagline}
@@ -330,7 +330,7 @@ export default async function PolicyPage({ params }: PolicyPageProps) {
       </main>
 
       {/* 4. UNIFIED BRAND FOOTER */}
-      <Footer
+      <StoreFooter
         categories={categoriesData.mainCategories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

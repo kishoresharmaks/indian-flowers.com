@@ -4,9 +4,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
-import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
+import { ProductCard } from '@/components/storefront/themes/v2/product';
+import { EmptyState } from '@/components/storefront/themes/v2/ui';
+import type { Product, ProductVariant } from '@/components/ProductCard';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
@@ -334,8 +336,8 @@ export default function ShopClientPage({
   })();
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between selection:bg-[#0B3B24] selection:text-white font-[family-name:var(--font-plus-jakarta)]">
-      <Header
+    <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between selection:bg-[var(--sf-v2-brand-950)] selection:text-white">
+      <StoreHeader
         cartItemCount={cartItemCount}
         wishlistCount={wishlist.length}
         onCartClick={() => window.dispatchEvent(new Event('open-cart'))}
@@ -350,12 +352,12 @@ export default function ShopClientPage({
         storeEmail={storeSettings?.contactEmail}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 sf-v2-container py-6 sm:py-8">
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="mb-4">
-          <ol className="flex items-center space-x-2 text-xs sm:text-sm text-stone-500">
+          <ol className="flex items-center space-x-2 text-xs sm:text-sm text-[var(--sf-v2-text-muted)]">
             <li>
-              <Link href="/" className="hover:text-[#0B3B24] transition-colors">
+              <Link href="/" className="hover:text-[var(--sf-v2-brand-950)] transition-colors">
                 Home
               </Link>
             </li>
@@ -365,8 +367,8 @@ export default function ShopClientPage({
             <li>
               <Link
                 href="/shop"
-                className={`hover:text-[#0B3B24] transition-colors ${
-                  selectedCategory === 'all' ? 'font-semibold text-[#0B3B24]' : ''
+                className={`hover:text-[var(--sf-v2-brand-950)] transition-colors ${
+                  selectedCategory === 'all' ? 'font-semibold text-[var(--sf-v2-brand-950)]' : ''
                 }`}
               >
                 Catalog
@@ -379,7 +381,7 @@ export default function ShopClientPage({
                 </li>
                 <li
                   className={`truncate max-w-[200px] sm:max-w-none ${
-                    selectedSubcategory === 'all' ? 'font-semibold text-[#0B3B24]' : ''
+                    selectedSubcategory === 'all' ? 'font-semibold text-[var(--sf-v2-brand-950)]' : ''
                   }`}
                 >
                   {activeMainCategory.name}
@@ -391,7 +393,7 @@ export default function ShopClientPage({
                 <li>
                   <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
                 </li>
-                <li className="font-semibold text-[#0B3B24] truncate max-w-[200px] sm:max-w-none">
+                <li className="font-semibold text-[var(--sf-v2-brand-950)] truncate max-w-[200px] sm:max-w-none">
                   {selectedSubcategory}
                 </li>
               </>
@@ -400,11 +402,11 @@ export default function ShopClientPage({
         </nav>
 
         {/* Visible Storefront Catalog Title */}
-        <div className="mb-5">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C85A78] mb-1">
+        <div className="mb-6">
+          <p className="sf-v2-eyebrow mb-1.5">
             Direct US Cold-Chain Catalog
           </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] tracking-[-0.03em]">
+          <h1 className="sf-v2-h2">
             Shop Fresh Indian Flowers &amp; Garlands
           </h1>
         </div>
@@ -788,24 +790,15 @@ export default function ShopClientPage({
                 )}
               </>
             ) : (
-              <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center max-w-lg mx-auto my-12 shadow-sm">
-                <div className="w-16 h-16 mx-auto mb-4 bg-emerald-50 text-[#0B3B24] rounded-full flex items-center justify-center">
-                  <ShoppingBag className="w-8 h-8" />
-                </div>
-                <h2 className="text-lg font-bold text-stone-900 mb-2">
-                  No matching products found
-                </h2>
-                <p className="text-sm text-stone-500 mb-6">
-                  Try adjusting your search or selecting a different floral collection.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#0B3B24] text-white text-sm font-semibold hover:bg-[#1C563F] transition-all"
-                >
-                  Reset Filters
-                </button>
-              </div>
+              <EmptyState
+                icon={<ShoppingBag className="w-6 h-6" />}
+                eyebrow="No Matches Found"
+                title="No matching products found"
+                description="Try adjusting your search or selecting a different floral collection."
+                actionLabel="Reset Filters"
+                onAction={handleResetFilters}
+                className="my-12"
+              />
             )}
           </div>
         </div>
@@ -821,7 +814,7 @@ export default function ShopClientPage({
         cartGrandTotal={cartGrandTotal}
         onOpenCart={() => window.dispatchEvent(new Event('open-cart'))}
       />
-      <Footer
+      <StoreFooter
         categories={mainCategories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

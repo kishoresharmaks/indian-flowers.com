@@ -26,7 +26,8 @@ import { formatCurrency } from '@/lib/currency';
 import { sanitizeCategorySlug } from '@/lib/categoryHelpers';
 import { DEFAULT_FLORAL_PLACEHOLDER } from '@/lib/placeholderImage';
 import { openProductShareModal } from '@/components/ProductShareModal';
-import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
+import type { Product, ProductVariant } from '@/components/ProductCard';
+import { ProductCard as V2ProductCard } from '@/components/storefront/themes/v2/product';
 import ProductDescriptionRenderer from './ProductDescriptionRenderer';
 import CustomOrderModal from './custom-orders/CustomOrderModal';
 
@@ -823,7 +824,7 @@ export default function ProductDetail({
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
               {relatedProducts.slice(0, 4).map((relProduct) => (
-                <ProductCard
+                <V2ProductCard
                   key={relProduct._id}
                   product={relProduct}
                   onAddToCart={(prod, v) => {

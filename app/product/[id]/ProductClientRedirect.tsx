@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Header, { HeaderCategoryItem } from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import type { HeaderCategoryItem } from '@/components/Header';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import ProductDetail from '@/components/ProductDetail';
 import { PublicStorefrontSettings } from '@/lib/storefrontData';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
@@ -288,8 +289,8 @@ export default function ProductClientRedirect({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between">
-        <Header
+      <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between">
+        <StoreHeader
           cartItemCount={cartItemCount}
           wishlistCount={wishlist.length}
           onCartClick={handleOpenCart}
@@ -302,12 +303,12 @@ export default function ProductClientRedirect({
           storeEmail={storeSettings?.contactEmail}
         />
         <div className="flex-1 flex flex-col items-center justify-center py-24 space-y-4">
-          <div className="w-10 h-10 border-3 border-[#0B3B24] border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-semibold text-stone-500 uppercase tracking-widest">
+          <div className="w-10 h-10 border-3 border-[var(--sf-v2-brand-950)] border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs font-semibold text-[var(--sf-v2-text-muted)] uppercase tracking-widest">
             Preparing Fresh Floral Details...
           </p>
         </div>
-        <Footer
+        <StoreFooter
           categories={categories}
           contactPhone={storeSettings?.contactPhone}
           contactEmail={storeSettings?.contactEmail}
@@ -320,8 +321,8 @@ export default function ProductClientRedirect({
 
   if (error || !product) {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-between">
-        <Header
+      <div className="sf-v2 min-h-screen bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] flex flex-col justify-between">
+        <StoreHeader
           cartItemCount={cartItemCount}
           wishlistCount={wishlist.length}
           onCartClick={handleOpenCart}
@@ -333,27 +334,27 @@ export default function ProductClientRedirect({
           storePhone={storeSettings?.contactPhone}
           storeEmail={storeSettings?.contactEmail}
         />
-        <div className="flex-1 flex flex-col items-center justify-center space-y-5 p-8 text-center max-w-md mx-auto my-12">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shadow-xs">
+        <div className="flex-1 flex flex-col items-center justify-center space-y-5 p-8 text-center max-w-md mx-auto my-12 sf-v2-card-editorial">
+          <div className="w-16 h-16 rounded-2xl bg-[var(--sf-v2-rose-100)] border border-[var(--sf-v2-rose-600)]/25 flex items-center justify-center text-[var(--sf-v2-rose-700)]">
             <AlertTriangle className="w-8 h-8" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-extrabold text-stone-900 tracking-tight font-jakarta">
+            <h1 className="sf-v2-h2">
               Flower Not Found
             </h1>
-            <p className="text-xs text-stone-500 leading-relaxed font-jakarta">
+            <p className="text-xs text-[var(--sf-v2-text-muted)] leading-relaxed">
               {error || 'This floral product is currently unavailable, out of season, or moved.'}
             </p>
           </div>
           <Link
             href="/shop"
-            className="px-6 py-3 rounded-xl bg-[#0B3B24] hover:bg-[#134633] text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5"
+            className="sf-v2-btn sf-v2-btn-deep px-6 py-3 text-xs uppercase tracking-wider"
           >
             <span>Explore All Fresh Flowers</span>
             <ChevronRight className="w-4 h-4" />
           </Link>
         </div>
-        <Footer
+        <StoreFooter
           categories={categories}
           contactPhone={storeSettings?.contactPhone}
           contactEmail={storeSettings?.contactEmail}
@@ -367,8 +368,8 @@ export default function ProductClientRedirect({
   const isCurrentWishlisted = wishlist.some((w) => w._id === product._id);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-between bg-[#FAF9F6] text-gray-900">
-      <Header
+    <div className="sf-v2 min-h-[100dvh] flex flex-col justify-between bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)]">
+      <StoreHeader
         cartItemCount={cartItemCount}
         wishlistCount={wishlist.length}
         onCartClick={handleOpenCart}
@@ -393,7 +394,7 @@ export default function ProductClientRedirect({
           onRelatedProductClick={(prod) => router.push(`/product/${prod.slug || prod._id}`)}
         />
       </main>
-      <Footer
+      <StoreFooter
         categories={categories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

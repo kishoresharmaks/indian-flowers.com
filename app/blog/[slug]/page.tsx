@@ -16,8 +16,8 @@ import {
   Tag,
   CheckCircle2,
 } from 'lucide-react';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import JsonLd from '@/components/JsonLd';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
@@ -216,12 +216,12 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF6F0] font-sans text-stone-800">
+    <div className="sf-v2 min-h-screen flex flex-col bg-[var(--sf-v2-ivory)] font-sans text-[var(--sf-v2-text)]">
       {/* Structured Data Scripts */}
       <JsonLd data={blogPostingSchema} />
       <JsonLd data={breadcrumbSchema} />
 
-      <Header
+      <StoreHeader
         categories={categories}
         storeName={storeSettings?.siteName}
         storeTagline={storeSettings?.tagline}
@@ -417,7 +417,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         </article>
       </main>
 
-      <Footer
+      <StoreFooter
         categories={categories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}

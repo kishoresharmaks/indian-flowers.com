@@ -14,8 +14,8 @@ import {
   Tag,
   ExternalLink,
 } from 'lucide-react';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
 import JsonLd from '@/components/JsonLd';
 import connectToDatabase from '@/lib/db';
 import Blog from '@/models/Blog';
@@ -120,11 +120,11 @@ export default async function BlogPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF6F0] font-sans text-stone-800">
+    <div className="sf-v2 min-h-screen flex flex-col bg-[var(--sf-v2-ivory)] font-sans text-[var(--sf-v2-text)]">
       {/* Inject Structured Data */}
       <JsonLd data={jsonLd} />
 
-      <Header
+      <StoreHeader
         categories={categories}
         storeName={storeSettings?.siteName}
         storeTagline={storeSettings?.tagline}
@@ -134,15 +134,14 @@ export default async function BlogPage() {
 
       <main className="flex-1">
         {/* HERO BANNER */}
-        <section className="bg-gradient-to-b from-[#0B3B24] to-[#134633] text-white py-14 sm:py-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(200,90,120,0.18),transparent_50%)] pointer-events-none" />
+        <section className="bg-[var(--sf-v2-brand-950)] text-white py-14 sm:py-20 px-4 sm:px-6 lg:px-8 border-b border-white/10">
           <div className="max-w-5xl mx-auto text-center relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold tracking-wider uppercase mb-4 backdrop-blur-xs">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold tracking-[0.12em] uppercase mb-4 border border-white/15">
               <BookOpen className="w-3.5 h-3.5 text-amber-300" />
               <span>The Indian Flowers Journal</span>
             </div>
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white mb-4">
-              Floral Wisdom, Traditions & Care Guides
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[-0.03em] text-white mb-4">
+              Floral Wisdom, Traditions &amp; Care Guides
             </h1>
             <p className="text-base sm:text-lg text-emerald-100/90 max-w-2xl mx-auto leading-relaxed">
               Preserving sacred Indian floral heritage, wedding traditions, and practical tips to keep your imported blooms dewy and fresh across the United States.
@@ -339,7 +338,7 @@ export default async function BlogPage() {
         </section>
       </main>
 
-      <Footer
+      <StoreFooter
         categories={categories}
         contactPhone={storeSettings?.contactPhone}
         contactEmail={storeSettings?.contactEmail}
