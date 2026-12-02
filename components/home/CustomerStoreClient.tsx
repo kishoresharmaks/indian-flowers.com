@@ -8,19 +8,25 @@ import { useRouter } from 'next/navigation';
 import { formatCurrency } from '@/lib/currency';
 import { US_STATES, validateZipForState } from '@/lib/tax';
 import { validateCheckoutForm } from '@/lib/checkoutValidation';
+import type { HeroSlide } from '@/components/HeroSection';
 import { getLocalTodayString, getMinDeliveryDateString, formatReadableDate, MIN_DELIVERY_LEAD_DAYS } from '@/lib/dateUtils';
-import Header from '@/components/Header';
-import HeroSection, { HeroSlide } from '@/components/HeroSection';
-import ShopByCategory from '@/components/home/ShopByCategory';
+import '@/components/storefront/themes/v2/styles/v2-theme.css';
+import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
+import {
+  HeroSection,
+  FeaturedCategories,
+  FeaturedProductsSection,
+  EditorialCollectionsSection,
+  OccasionShowcase,
+  BrandStorySection,
+  ReviewsShowcase,
+  NewsletterSection,
+} from '@/components/storefront/themes/v2/home';
 import type { CategoryItem } from '@/components/home/CategoryCarousel';
-import ProductCarousel from '@/components/ProductCarousel';
-import FloralCornerDecorations from '@/components/FloralCornerDecorations';
-import ProductCard, { Product, ProductVariant } from '@/components/ProductCard';
-import Footer from '@/components/Footer';
+import type { Product, ProductVariant } from '@/components/ProductCard';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES } from '@/lib/delivery';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import EventDeliveryChecker from '@/components/home/EventDeliveryChecker';
-import CustomerReviewsSection from '@/components/home/CustomerReviewsSection';
 import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import type { ReviewItem } from '@/lib/defaultReviews';
 import type { PublicStorefrontSettings } from '@/lib/storefrontData';
@@ -30,7 +36,6 @@ const ProductQuickViewModal = dynamic(() => import('@/components/ProductQuickVie
 const CartDrawer = dynamic(() => import('@/components/CartDrawer'), { ssr: false });
 const WishlistDrawer = dynamic(() => import('@/components/WishlistDrawer'), { ssr: false });
 const CustomOrderSection = dynamic(() => import('@/components/CustomOrderSection'), { ssr: true });
-const ColdChainStorySection = dynamic(() => import('@/components/home/ColdChainStorySection'), { ssr: true });
 import {
   ShoppingBag,
   Search,
@@ -1528,9 +1533,9 @@ export default function CustomerStoreClient({
   );
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-between bg-white text-gray-900 font-sans pb-16 md:pb-0">
-      {/* 1. TOP NAVBAR & PAGE LINKS (Retrieved from DB Categories) */}
-      <Header
+    <div className="sf-v2 min-h-[100dvh] flex flex-col justify-between bg-[var(--sf-v2-ivory)] text-[var(--sf-v2-text)] font-sans pb-16 md:pb-0">
+      {/* 1. V2 STOREFRONT HEADER & ANNOUNCEMENT BAR */}
+      <StoreHeader
         cartItemCount={cartItemCount}
         onCartClick={() => setIsCartOpen(true)}
         wishlistCount={wishlist.length}
@@ -1544,65 +1549,42 @@ export default function CustomerStoreClient({
         onMenuToggle={setIsMobileNavOpen}
         storeName={storeSettings?.siteName || 'The Indian Flowers'}
         storeTagline={storeSettings?.tagline || 'Fresh Indian Flowers for Every Occasion'}
-        storePhone={storeSettings?.contactPhone || storeSettings?.phone || '+1 (909) 379-3678'}
-        storeEmail={storeSettings?.contactEmail || storeSettings?.email || 'indianflowersorder@gmail.com'}
+        storePhone={contactPhone}
+        storeEmail={contactEmail}
         customer={customer}
         onCustomerChange={setCustomer}
       />
 
       <main id="main-content" className="flex-1">
-        {/* 2. IMAGE SLIDER HERO (Retrieved from DB Banners) */}
+        {/* 2. V2 HERO & EDITORIAL PROMOTIONAL BANNER */}
         <HeroSection
           slides={banners}
           loading={loadingBanners}
           onShopClick={() => handleSelectCategory('All')}
         />
 
-        {/* VISIBLE PRIMARY HERO HEADING (Typography: Plus Jakarta Sans Bold, -0.035em tracking) */}
-        <section className="w-full bg-[#FAF6F0] pt-3 pb-1 sm:pt-4 sm:pb-2">
-          <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h1 className="font-jakarta text-[32px] sm:text-[38px] lg:text-[44px] font-bold tracking-[-0.035em] text-[#0B3B24] leading-[1.15]">
-              Fresh Indian Flowers, Handcrafted Garlands &amp; Pooja Essentials Across the USA
-            </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#475569] max-w-2xl mx-auto">
-              Fresh Madurai jasmine strings, handcrafted Jai Malas, temple garlands, and auspicious pooja leaves delivered nationwide via cold-chain shipping.
-            </p>
-          </div>
-        </section>
+        {/* 3. EVENT DATE & US ZIP FAST-CHECKER (Preserved Delivery Validation Logic) */}
+        <EventDeliveryChecker
+          onCheckSuccess={(date, zip) => {
+            const minDate = getMinDeliveryDateString(MIN_DELIVERY_LEAD_DAYS);
+            const validDate = date && date >= minDate ? date : '';
+            if (validDate || zip) {
+              setCheckoutForm((prev) => ({
+                ...prev,
+                ...(validDate ? { deliveryDate: validDate } : {}),
+                ...(zip ? { zipCode: zip } : {}),
+              }));
+            }
+            const el = document.getElementById('products-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
 
-        {/* 2.5 EVENT DATE & US ZIP FAST-CHECKER (Hallmark Arrival Guarantee) */}
-      <EventDeliveryChecker
-        onCheckSuccess={(date, zip) => {
-          const minDate = getMinDeliveryDateString(MIN_DELIVERY_LEAD_DAYS);
-          const validDate = date && date >= minDate ? date : '';
-          if (validDate || zip) {
-            setCheckoutForm((prev) => ({
-              ...prev,
-              ...(validDate ? { deliveryDate: validDate } : {}),
-              ...(zip ? { zipCode: zip } : {}),
-            }));
-          }
-          const el = document.getElementById('products-section');
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-      />
-
-      {/* 3. UNIFIED BOTANICAL CATALOG SECTION ENCLOSING ALL CATEGORIES */}
-      <section
-        id="products-section"
-        className="relative w-full bg-gradient-to-b from-[#FAF7F2] via-[#FFFDF9] via-[#FAF7F2] to-[#FAF6F0] overflow-hidden pt-4 pb-14 sm:pt-6 sm:pb-20 border-b border-stone-200/60"
-      >
-        {/* Continuous Floral Decorations Framing the Entire Catalog Section */}
-        <FloralCornerDecorations />
-
-        {/* Content Container (z-10 above decorations) */}
-        <div className="relative z-10 w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Horizontal Category Carousel */}
-          <ShopByCategory
+        {/* 4. CATALOG DISCOVERY: CATEGORIES, FEATURED PICKS & EDITORIAL COLLECTIONS */}
+        <div id="products-section">
+          <FeaturedCategories
             categories={categories}
             loading={loadingCategories}
-            selectedCategory={selectedCategory}
-            selectedSubcategory={selectedSubcategory}
             onSelectCategory={(catName, slug) => {
               const targetSlug =
                 slug ||
@@ -1615,345 +1597,71 @@ export default function CustomerStoreClient({
             }}
           />
 
-          {searchQuery.trim() ? (
-            /* Search Results Section */
-            <div className="py-8 sm:py-12 border-t border-amber-200/40">
-              <div className="space-y-6 sm:space-y-8">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
-                  <div>
-                    <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#C85A78] block">
-                      SEARCH RESULTS
-                    </span>
-                    <h2 className="text-[24px] sm:text-[30px] lg:text-[34px] font-bold tracking-[-0.03em] text-[#0B3B24] mt-1 leading-[1.2]">
-                      Results for &ldquo;{searchQuery}&rdquo;
-                    </h2>
-                    <p className="text-sm sm:text-base text-gray-500 mt-1 font-normal">
-                      Showing matching flowers and garlands
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="px-4 py-2 rounded-full border border-gray-300 hover:border-[#0B3B24] text-xs font-semibold text-gray-700 hover:text-[#0B3B24] bg-white transition-colors self-start sm:self-auto shadow-2xs"
-                  >
-                    Clear search
-                  </button>
-                </div>
+          <FeaturedProductsSection
+            products={products}
+            searchQuery={searchQuery}
+            filteredSearchProducts={filteredSearchProducts}
+            onClearSearch={() => setSearchQuery('')}
+            wishlist={wishlist}
+            onToggleWishlist={handleToggleWishlist}
+            onAddToCart={(prod, v) => addToCart(prod, v, 1)}
+            onProductClick={handleOpenProductModal}
+          />
 
-                {filteredSearchProducts.length === 0 ? (
-                  <div className="py-16 text-center bg-white/80 rounded-2xl p-8 max-w-md mx-auto border border-stone-200/80 shadow-xs">
-                    <p className="text-gray-600 text-sm font-normal">
-                      No flowers found matching &ldquo;{searchQuery}&rdquo;.
-                    </p>
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="mt-4 px-4 py-2 rounded-full bg-[#0B3B24] text-white text-xs font-medium"
-                    >
-                      Clear Search &amp; View All Categories
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-4 lg:gap-6">
-                    {filteredSearchProducts.map((product) => (
-                      <ProductCard
-                        key={product._id}
-                        product={product}
-                        isWishlisted={wishlist.some((w) => w._id === product._id)}
-                        onToggleWishlist={handleToggleWishlist}
-                        onAddToCart={(prod, v) => addToCart(prod, v, 1)}
-                        onProductClick={handleOpenProductModal}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            /* CATEGORIES RENDERED DOWN BY DOWN (RESTRICTED TO SHOW-ON-HOME ENABLED CATEGORIES) */
-            <div className="mt-4 sm:mt-6 space-y-2 sm:space-y-4">
-              {categories
-                .filter((category) => category.showOnHome !== false)
-                .map((category, idx) => {
-                  const catProducts = getProductsForCategory(category.name);
-                  if (catProducts.length === 0 && !loadingProducts) return null;
-                  const meta = getCategoryMeta(category.name);
-                  const slug = category.slug || category.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-
-                  return (
-                    <div
-                      key={category._id || category.name}
-                      id={`category-${slug}`}
-                      className="scroll-mt-24 sm:scroll-mt-28"
-                      style={idx > 0 ? { contentVisibility: 'auto', containIntrinsicSize: '1px 540px' } : undefined}
-                    >
-                      {idx > 0 && (
-                        <div className="flex items-center justify-center my-6 sm:my-8 px-4" aria-hidden="true">
-                          <div className="h-px bg-gradient-to-r from-transparent via-amber-300/40 to-amber-200/70 flex-1 max-w-xs sm:max-w-md" />
-                          <div className="mx-3 sm:mx-4 flex items-center gap-1.5 text-amber-600/70">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400/60" />
-                            <svg className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500/80" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M12 2C12 2 9 6.5 9 10C9 12.21 10.34 14.1 12 14.73C13.66 14.1 15 12.21 15 10C15 6.5 12 2 12 2Z" opacity="0.9" />
-                              <path d="M7.5 7.5C7.5 7.5 5 11 5.5 13.5C5.85 15.24 7.23 16.59 9 17C8.17 15.5 8 13.5 8.5 11.5C8.85 10.1 7.5 7.5 7.5 7.5Z" opacity="0.75" />
-                              <path d="M16.5 7.5C16.5 7.5 19 11 18.5 13.5C18.15 15.24 16.77 16.59 15 17C15.83 15.5 16 13.5 15.5 11.5C15.15 10.1 16.5 7.5 16.5 7.5Z" opacity="0.75" />
-                              <circle cx="12" cy="18.5" r="1.5" />
-                            </svg>
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400/60" />
-                          </div>
-                          <div className="h-px bg-gradient-to-l from-transparent via-amber-300/40 to-amber-200/70 flex-1 max-w-xs sm:max-w-md" />
-                        </div>
-                      )}
-                      <ProductCarousel
-                        products={catProducts}
-                        eyebrow={meta.eyebrow}
-                        title={meta.title || category.name}
-                        subtitle={meta.description}
-                        categorySlug={slug}
-                        categoryName={category.name}
-                        showShopAll={true}
-                        wishlist={wishlist}
-                        onToggleWishlist={handleToggleWishlist}
-                        onAddToCart={(prod, v) => addToCart(prod, v, 1)}
-                        onProductClick={handleOpenProductModal}
-                        loading={loadingProducts}
-                      />
-                    </div>
-                  );
-                })}
-            </div>
+          {!searchQuery.trim() && (
+            <EditorialCollectionsSection
+              categories={categories}
+              loadingProducts={loadingProducts}
+              getProductsForCategory={getProductsForCategory}
+              getCategoryMeta={getCategoryMeta}
+              wishlist={wishlist}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={(prod, v) => addToCart(prod, v, 1)}
+              onProductClick={handleOpenProductModal}
+            />
           )}
         </div>
-      </section>
 
-      {/* 5. OCCASION FEATURE DUAL BANNERS (ASYMMETRIC EDITORIAL LAYOUT) */}
-      <section
-        className="py-10 sm:py-16 bg-white overflow-hidden"
-        style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 420px' }}
-      >
-        <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-7">
-            {/* Banner 1: Wedding & Temple Garlands (7 cols / 58% width) */}
-            <div className="lg:col-span-7 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FAF5ED] via-[#F6EFE5] to-[#EFE2D4] border border-stone-200/80 shadow-xs hover:shadow-[0_16px_40px_rgba(11,59,36,0.09)] transition-all duration-500 flex flex-col sm:flex-row items-stretch group">
-              {/* Left Side: Text & Action */}
-              <div className="w-full sm:w-[56%] p-6 sm:p-7 lg:p-8 flex flex-col justify-between z-10 space-y-4">
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-600/10 text-amber-900 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] uppercase border border-amber-600/20">
-                      <Flower2 className="w-3 h-3 text-amber-600 shrink-0" />
-                      <span>Traditional &amp; Custom</span>
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-stone-700 text-[10px] font-bold tracking-wide border border-stone-200/60 shadow-2xs">
-                      2.5 ft • 3 ft • 3.5 ft
-                    </span>
-                  </div>
+        {/* 5. OCCASION & SEASONAL COLLECTIONS */}
+        <OccasionShowcase
+          weddingCategory={weddingCategory}
+          poojaCategory={poojaCategory}
+          onSelectCategory={(catName) => handleSelectCategory(catName)}
+        />
 
-                  <h2 className="text-[21px] sm:text-[24px] lg:text-[27px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
-                    Wedding &amp; Temple Garlands
-                  </h2>
+        {/* 6. BRAND STORY (COLD-CHAIN CRAFTSMANSHIP) */}
+        <BrandStorySection />
 
-                  <p className="text-[12px] sm:text-[13px] text-stone-600 leading-relaxed font-normal">
-                    Handcrafted rose petal Jai Malas, fragrant jasmine strands, and gold-trimmed garlands curated for sacred rituals across the USA.
-                  </p>
-                </div>
-
-                <div className="pt-1 sm:pt-2 flex flex-wrap items-center gap-2.5">
-                  <button
-                    onClick={() => handleSelectCategory(weddingCategory?.name || 'Wedding & Temple Garlands')}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B3B24] hover:bg-[#134633] active:bg-[#072718] text-white text-xs sm:text-[13px] font-semibold tracking-wide shadow-sm hover:shadow-md transition-all hover:translate-x-0.5 active:scale-95 group/btn cursor-pointer"
-                  >
-                    <span>Explore Garlands</span>
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-1" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      const el = document.getElementById('custom-orders-section');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-white/80 hover:bg-white text-stone-700 hover:text-[#0B3B24] text-xs sm:text-[12.5px] font-semibold tracking-wide border border-stone-200 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    <span>Custom Pair Inquiry</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Right Side: Clear, Crisp Image Canvas */}
-              <div className="w-full sm:w-[44%] relative min-h-[220px] sm:min-h-full overflow-hidden">
-                <img
-                  src="/images/banners/occasion-wedding-garlands-opt.webp?v=5"
-                  alt="Wedding &amp; Temple Garlands"
-                  loading="lazy"
-                  decoding="async"
-                  width={500}
-                  height={282}
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
-                />
-                <div className="hidden sm:block absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#FAF5ED] to-transparent pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Banner 2: Pooja Flowers & Temple Decor (5 cols / 42% width) */}
-            <div className="lg:col-span-5 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FDF6F2] via-[#F8EDE6] to-[#F2DED7] border border-stone-200/80 shadow-xs hover:shadow-[0_16px_40px_rgba(11,59,36,0.09)] transition-all duration-500 flex flex-col sm:flex-row items-stretch group">
-              {/* Left Side: Text & Action */}
-              <div className="w-full sm:w-[58%] p-6 sm:p-7 lg:p-8 flex flex-col justify-between z-10 space-y-4">
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600/10 text-rose-900 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] uppercase border border-rose-600/20">
-                      <Flower2 className="w-3 h-3 text-[#C85A78] shrink-0" />
-                      <span>Daily Worship &amp; Decor</span>
-                    </span>
-                  </div>
-
-                  <h2 className="text-[21px] sm:text-[23px] lg:text-[25px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
-                    Pooja Flowers &amp; Sacred Leaves
-                  </h2>
-
-                  <p className="text-[12px] sm:text-[12.5px] text-stone-600 leading-relaxed font-normal">
-                    Sacred lotus stems, fresh bilva, betel leaves, and vibrant loose marigolds packed for daily home puja rituals.
-                  </p>
-                </div>
-
-                <div className="pt-1 sm:pt-2">
-                  <button
-                    onClick={() => handleSelectCategory(poojaCategory?.name || 'Loose Flowers for Daily Pooja')}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B3B24] hover:bg-[#134633] active:bg-[#072718] text-white text-xs sm:text-[13px] font-semibold tracking-wide shadow-sm hover:shadow-md transition-all hover:translate-x-0.5 active:scale-95 group/btn cursor-pointer"
-                  >
-                    <span>Shop Pooja Essentials</span>
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-1" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Right Side: Clear, Crisp Image Canvas */}
-              <div className="w-full sm:w-[42%] relative min-h-[220px] sm:min-h-full overflow-hidden">
-                <img
-                  src="/images/banners/occasion-pooja-box-opt.webp?v=5"
-                  alt="Pooja Flowers &amp; Temple Decor"
-                  loading="lazy"
-                  decoding="async"
-                  width={500}
-                  height={282}
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
-                />
-                <div className="hidden sm:block absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#FDF6F2] to-transparent pointer-events-none" />
-              </div>
-            </div>
-          </div>
+        {/* 7. BESPOKE & BULK CUSTOM ORDERS FORM (Preserved Logic) */}
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 600px' }}>
+          <CustomOrderSection />
         </div>
-      </section>
 
-      {/* 6. COLD-CHAIN FRESHNESS PROMISE (Replacing the generic 5-box feature grid) */}
-      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 640px' }}>
-        <ColdChainStorySection />
-      </div>
+        {/* 8. NEWSLETTER & FESTIVAL CUTOFF REMINDERS (Preserved Handler) */}
+        <NewsletterSection
+          email={newsletterEmail}
+          onEmailChange={setNewsletterEmail}
+          onSubmit={handleNewsletterSubmit}
+          loading={newsletterLoading}
+          subscribed={newsletterSubscribed}
+          message={newsletterMessage}
+          status={newsletterStatus}
+        />
 
-      {/* 6.5 BESPOKE & BULK CUSTOM ORDERS CONTACT FORM */}
-      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 600px' }}>
-        <CustomOrderSection />
-      </div>
-
-      {/* 7. AUSPICIOUS FESTIVAL & EVENT REMINDER HUB */}
-      <section
-        className="relative py-12 sm:py-16 md:py-20 bg-gradient-to-b from-[#FAF6F0] via-[#FCF9F4] to-[#FAF6F0] border-t border-b border-stone-200/80"
-        style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 320px' }}
-      >
-        <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-12 max-w-5xl xl:max-w-6xl 2xl:max-w-7xl mx-auto">
-            <div className="space-y-3 text-center lg:text-left max-w-xl">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600/10 text-rose-900 text-[10px] sm:text-[11px] font-bold tracking-[0.14em] uppercase border border-rose-600/20">
-                <Clock className="w-3 h-3 text-[#C85A78] shrink-0" />
-                <span>NEVER MISS SACRED FLOWER CUTOFFS</span>
-              </div>
-              <h2 className="text-[22px] sm:text-[27px] md:text-[32px] font-bold tracking-[-0.03em] text-[#0B3B24] leading-[1.2]">
-                Festival &amp; Wedding Delivery Reminders
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-600 font-normal leading-relaxed max-w-md mx-auto lg:mx-0">
-                Fresh flowers fly in directly for upcoming auspicious dates. Subscribe to receive timely reminder alerts 10 days before flight order cutoffs.
-              </p>
-
-              {/* Festival Quick-Pills for Contextual Discovery */}
-              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 pt-1">
-                {['Diwali 🪔', 'Varalakshmi Vratham 🌸', 'Ganesh Chaturthi 🌺', 'Navratri 🌼', 'Wedding Muhurtham 💍'].map((festival) => (
-                  <span
-                    key={festival}
-                    className="px-2.5 py-1 rounded-full bg-white text-stone-700 text-[11px] font-medium border border-stone-200/90 shadow-2xs"
-                  >
-                    {festival}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="w-full sm:w-auto max-w-md shrink-0 flex flex-col items-stretch">
-              <form
-                onSubmit={handleNewsletterSubmit}
-                className="flex w-full flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-              >
-                <div className="relative flex-1 min-w-[240px] sm:min-w-[280px]">
-                  <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    disabled={newsletterLoading}
-                    placeholder="Enter your email for reminders"
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 sm:py-3.5 bg-white border border-gray-300 rounded-xl text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#0B3B24] focus:ring-1 focus:ring-[#0B3B24] font-normal shadow-2xs disabled:bg-gray-100 disabled:cursor-not-allowed transition-all"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={newsletterLoading || newsletterSubscribed}
-                  className="w-full sm:w-auto px-6 py-3 sm:py-3.5 rounded-xl bg-[#0B3B24] hover:bg-[#134633] disabled:bg-[#0B3B24]/80 text-white font-semibold text-xs sm:text-sm whitespace-nowrap shadow-xs transition-colors cursor-pointer flex items-center justify-center min-w-[130px]"
-                >
-                  {newsletterLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin text-white" />
-                      <span>Saving...</span>
-                    </>
-                  ) : newsletterSubscribed ? (
-                    <>
-                      <Check className="w-4 h-4 mr-1.5 text-emerald-300" />
-                      <span>Subscribed!</span>
-                    </>
-                  ) : (
-                    'Get Reminders'
-                  )}
-                </button>
-              </form>
-
-              {newsletterMessage && (
-                <div
-                  className={`mt-2.5 flex items-center gap-2 text-xs font-medium px-3.5 py-2 rounded-lg border transition-all ${
-                    newsletterStatus === 'error'
-                      ? 'bg-rose-50 text-rose-800 border-rose-200'
-                      : 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                  }`}
-                >
-                  {newsletterStatus === 'error' ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  )}
-                  <span>{newsletterMessage}</span>
-                </div>
-              )}
-            </div>
-          </div>
+        {/* 9. VERIFIED CUSTOMER REVIEWS */}
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 480px' }}>
+          <ReviewsShowcase initialReviews={initialReviews} />
         </div>
-      </section>
 
-      {/* 8. CUSTOMER REVIEWS & DEVOTIONAL TESTIMONIALS */}
-      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 480px' }}>
-        <CustomerReviewsSection initialReviews={initialReviews} />
-      </div>
-
-      {/* 8.5. COLD-CHAIN COMPARISON TABLES & ANSWER-FIRST FAQs */}
-      <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 640px' }}>
-        <GeoFaqAndComparisonSection variant="home" contactPhone={contactPhone} />
-      </div>
+        {/* 10. COLD-CHAIN COMPARISON TABLES & ANSWER-FIRST FAQs (Preserved SEO/JSON-LD Parity) */}
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 640px' }}>
+          <GeoFaqAndComparisonSection variant="home" contactPhone={contactPhone} />
+        </div>
       </main>
 
-      {/* 9. BRAND FOOTER (UNIFIED) */}
+      {/* 11. V2 STOREFRONT FOOTER */}
       <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 520px' }}>
-        <Footer
+        <StoreFooter
           categories={categories}
           onTrackOrderClick={() => setIsTrackModalOpen(true)}
           contactPhone={contactPhone}

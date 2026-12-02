@@ -6,6 +6,19 @@ All storefront theme releases and staged milestones are recorded here alongside 
 
 ## [v2.0.0-dev] — In Progress (`feat/storefront-redesign`)
 
+### Stage 4 — V2 Homepage Redesign (`2026-12-02`)
+- **Theme Version:** `2.0.0` (`development`)
+- **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 3 (`1df88a5`)
+- **Changed / Added Files:**
+  - `components/storefront/themes/v2/home/` (`HeroSection.tsx`, `FeaturedCategories.tsx`, `FeaturedProductsSection.tsx`, `EditorialCollectionsSection.tsx`, `OccasionShowcase.tsx`, `BrandStorySection.tsx`, `ReviewsShowcase.tsx`, `NewsletterSection.tsx`, `index.ts`)
+  - `components/home/CustomerStoreClient.tsx` (wired `.sf-v2` wrapper, scoped `v2-theme.css`, and V2 presentation sections while keeping all state, cart/wishlist, tax, FedEx, Stripe/Razorpay/COD, tracking, and newsletter handlers untouched)
+- **New Visual Features:** Editorial V2 homepage composition on Warm Ivory (`#FAF6F0`), Botanical Green (`#0B3B24` / `#2F6B4F`), and Muted Floral Rose (`#C85A78` / `#A83D5A`) preserving `EventDeliveryChecker`, `CustomOrderSection`, `GeoFaqAndComparisonSection`, `CartDrawer`, `WishlistDrawer`, `ProductQuickViewModal`, `FloatingCartBar`, and checkout modals.
+- **Bug Fixes:** Fixed `ReviewItem` field mapping (`customerName`, `productName`) in `ReviewsShowcase.tsx` caught by `npx tsc --noEmit`.
+- **Test Results:** Verified with `npx tsc --noEmit`, `npm test`, `npm run build`, and `git diff --check`.
+- **Known Issues:**
+  - Stage 5 shopping/catalog/account subpages (`/shop`, `/product/[id]`, `/product-category/[slug]`, `/account`, `/login`, `/register`, `/about`, `/contact`, `/blog`, `/policy`) still render `v1.0.0` layouts until Stage 5.
+  - Pre-existing test #7 `Denver, CO` assertion failure in protected `lib/companyConfig.ts`.
+
 ### Stage 3 — Shared Contracts, UI Primitives & Layout Components (`2026-12-02`)
 - **Theme Version:** `2.0.0` (`development`)
 - **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 2 (`26663b2`)
