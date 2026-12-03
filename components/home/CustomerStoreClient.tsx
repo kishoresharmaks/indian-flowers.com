@@ -11,27 +11,26 @@ import { validateCheckoutForm } from '@/lib/checkoutValidation';
 import type { HeroSlide } from '@/components/HeroSection';
 import { getLocalTodayString, getMinDeliveryDateString, formatReadableDate, MIN_DELIVERY_LEAD_DAYS } from '@/lib/dateUtils';
 import '@/components/storefront/themes/v2/styles/v2-theme.css';
-import { StoreHeader, StoreFooter } from '@/components/storefront/themes/v2/layout';
-import {
-  HeroSection,
-  FeaturedCategories,
-  FeaturedProductsSection,
-  EditorialCollectionsSection,
-  OccasionShowcase,
-  BrandStorySection,
-  ReviewsShowcase,
-  NewsletterSection,
-} from '@/components/storefront/themes/v2/home';
+import StoreHeader from '@/components/storefront/themes/v2/layout/StoreHeader';
+import HeroSection from '@/components/storefront/themes/v2/home/HeroSection';
+import FeaturedCategories from '@/components/storefront/themes/v2/home/FeaturedCategories';
+import FeaturedProductsSection from '@/components/storefront/themes/v2/home/FeaturedProductsSection';
 import type { CategoryItem } from '@/components/home/CategoryCarousel';
 import type { Product, ProductVariant } from '@/components/ProductCard';
 import { IDeliveryMode, DEFAULT_DELIVERY_MODES } from '@/lib/delivery';
 import FloatingCartBar from '@/components/FloatingCartBar';
 import EventDeliveryChecker from '@/components/home/EventDeliveryChecker';
-import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import type { ReviewItem } from '@/lib/defaultReviews';
 import type { PublicStorefrontSettings } from '@/lib/storefrontData';
 
-// Performance Code Splitting: Lazy-load off-screen drawers, modals and heavy below-the-fold sections
+// Performance Code Splitting: Lazy-load off-screen drawers, modals and code-split below-the-fold sections (preserving SSR HTML)
+const EditorialCollectionsSection = dynamic(() => import('@/components/storefront/themes/v2/home/EditorialCollectionsSection'), { ssr: true });
+const OccasionShowcase = dynamic(() => import('@/components/storefront/themes/v2/home/OccasionShowcase'), { ssr: true });
+const BrandStorySection = dynamic(() => import('@/components/storefront/themes/v2/home/BrandStorySection'), { ssr: true });
+const ReviewsShowcase = dynamic(() => import('@/components/storefront/themes/v2/home/ReviewsShowcase'), { ssr: true });
+const NewsletterSection = dynamic(() => import('@/components/storefront/themes/v2/home/NewsletterSection'), { ssr: true });
+const StoreFooter = dynamic(() => import('@/components/storefront/themes/v2/layout/StoreFooter'), { ssr: true });
+const GeoFaqAndComparisonSection = dynamic(() => import('@/components/GeoFaqAndComparisonSection'), { ssr: true });
 const ProductQuickViewModal = dynamic(() => import('@/components/ProductQuickViewModal'), { ssr: false });
 const CartDrawer = dynamic(() => import('@/components/CartDrawer'), { ssr: false });
 const WishlistDrawer = dynamic(() => import('@/components/WishlistDrawer'), { ssr: false });
@@ -170,16 +169,16 @@ export default function CustomerStoreClient({
     setSelectedProduct(prod);
   }, []);
 
-  // Preload ProductQuickViewModal during browser idle time so quick view popup opens with 0ms latency
+  // Preload ProductQuickViewModal after initial idle window so quick view popup opens with minimal latency
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const preloadModal = () => {
         import('@/components/ProductQuickViewModal');
       };
       if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(preloadModal, { timeout: 2000 });
+        (window as any).requestIdleCallback(preloadModal, { timeout: 4000 });
       } else {
-        setTimeout(preloadModal, 1500);
+        setTimeout(preloadModal, 3500);
       }
     }
   }, []);
@@ -1609,28 +1608,34 @@ export default function CustomerStoreClient({
           />
 
           {!searchQuery.trim() && (
-            <EditorialCollectionsSection
-              categories={categories}
-              loadingProducts={loadingProducts}
-              getProductsForCategory={getProductsForCategory}
-              getCategoryMeta={getCategoryMeta}
-              wishlist={wishlist}
-              onToggleWishlist={handleToggleWishlist}
-              onAddToCart={(prod, v) => addToCart(prod, v, 1)}
-              onProductClick={handleOpenProductModal}
-            />
+            <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 1400px' }}>
+              <EditorialCollectionsSection
+                categories={categories}
+                loadingProducts={loadingProducts}
+                getProductsForCategory={getProductsForCategory}
+                getCategoryMeta={getCategoryMeta}
+                wishlist={wishlist}
+                onToggleWishlist={handleToggleWishlist}
+                onAddToCart={(prod, v) => addToCart(prod, v, 1)}
+                onProductClick={handleOpenProductModal}
+              />
+            </div>
           )}
         </div>
 
         {/* 5. OCCASION & SEASONAL COLLECTIONS */}
-        <OccasionShowcase
-          weddingCategory={weddingCategory}
-          poojaCategory={poojaCategory}
-          onSelectCategory={(catName) => handleSelectCategory(catName)}
-        />
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 520px' }}>
+          <OccasionShowcase
+            weddingCategory={weddingCategory}
+            poojaCategory={poojaCategory}
+            onSelectCategory={(catName) => handleSelectCategory(catName)}
+          />
+        </div>
 
         {/* 6. BRAND STORY (COLD-CHAIN CRAFTSMANSHIP) */}
-        <BrandStorySection />
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 460px' }}>
+          <BrandStorySection />
+        </div>
 
         {/* 7. BESPOKE & BULK CUSTOM ORDERS FORM (Preserved Logic) */}
         <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 600px' }}>
@@ -1638,15 +1643,17 @@ export default function CustomerStoreClient({
         </div>
 
         {/* 8. NEWSLETTER & FESTIVAL CUTOFF REMINDERS (Preserved Handler) */}
-        <NewsletterSection
-          email={newsletterEmail}
-          onEmailChange={setNewsletterEmail}
-          onSubmit={handleNewsletterSubmit}
-          loading={newsletterLoading}
-          subscribed={newsletterSubscribed}
-          message={newsletterMessage}
-          status={newsletterStatus}
-        />
+        <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 320px' }}>
+          <NewsletterSection
+            email={newsletterEmail}
+            onEmailChange={setNewsletterEmail}
+            onSubmit={handleNewsletterSubmit}
+            loading={newsletterLoading}
+            subscribed={newsletterSubscribed}
+            message={newsletterMessage}
+            status={newsletterStatus}
+          />
+        </div>
 
         {/* 9. VERIFIED CUSTOMER REVIEWS */}
         <div style={{ contentVisibility: 'auto', containIntrinsicSize: '1px 480px' }}>

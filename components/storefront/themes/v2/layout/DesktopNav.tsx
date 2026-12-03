@@ -136,7 +136,7 @@ export default function DesktopNav({
                       aria-haspopup="true"
                       aria-label={`Toggle ${cat.name} collections`}
                       onClick={() => setOpenDropdownKey(isOpen ? null : cat.name)}
-                      className="p-1 -ml-1 rounded-full text-[var(--sf-v2-text-muted)] hover:text-[var(--sf-v2-brand-900)] transition-colors cursor-pointer"
+                      className="min-w-[26px] min-h-[26px] inline-flex items-center justify-center rounded-full text-[var(--sf-v2-text-muted)] hover:text-[var(--sf-v2-brand-900)] hover:bg-[var(--sf-v2-brand-100)]/60 transition-colors cursor-pointer"
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform duration-200 ${

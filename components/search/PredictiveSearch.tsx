@@ -270,7 +270,7 @@ export default function PredictiveSearch({
                       onClick={handleItemClick}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white text-[#0B3B24] border border-emerald-200/80 hover:bg-emerald-50 shadow-2xs transition-colors"
                     >
-                      <span className="text-stone-400 text-[10px]">
+                      <span className="text-stone-600 text-[10px]">
                         {cat.type === 'subcategory' ? 'Subcategory:' : 'Category:'}
                       </span>
                       <span>{cat.name}</span>

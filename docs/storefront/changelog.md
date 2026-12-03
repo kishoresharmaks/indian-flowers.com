@@ -6,6 +6,26 @@ All storefront theme releases and staged milestones are recorded here alongside 
 
 ## [v2.0.0-dev] — In Progress (`feat/storefront-redesign`)
 
+### Stage 8 — Accessibility & Mobile Performance Polish (`2026-12-03`)
+- **Theme Version:** `2.0.0` (`development`)
+- **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 6 (`b33ad47`)
+- **Changed Files:**
+  - `components/storefront/themes/v2/home/ReviewsShowcase.tsx` (added `role="img"` to star rating containers for `aria-prohibited-attr`)
+  - `components/storefront/themes/v2/styles/tokens.ts` & `components/storefront/themes/v2/styles/v2-theme.css` (darkened `--sf-v2-text-muted` `#525c56` and `--sf-v2-text-subtle` `#5e6861` for WCAG AA >= 4.5:1 contrast)
+  - `components/CustomOrderSection.tsx`, `components/GeoFaqAndComparisonSection.tsx`, `components/ProductDetail.tsx`, `components/home/EventDeliveryChecker.tsx`, `components/search/PredictiveSearch.tsx` (updated subtle/rose light-surface text contrast to `#A83D5A` / `#525B66` / `stone-600` / `gray-600`)
+  - `components/storefront/themes/v2/layout/StoreHeader.tsx` (aligned Cart button visible & screen-reader text via inline `.sr-only`; lazy-loaded `MobileNav` on drawer open)
+  - `components/storefront/themes/v2/home/HeroSection.tsx` & `components/storefront/themes/v2/layout/DesktopNav.tsx` (expanded hero carousel indicator targets to `>= 28×28px` and desktop dropdown toggles to `>= 26×26px` without changing visual compactness)
+  - `components/home/CustomerStoreClient.tsx` (split below-the-fold sections with `next/dynamic(..., { ssr: true })`, added `contentVisibility: 'auto'` on below-the-fold sections, delayed Quick View idle preload)
+  - `components/GoogleAnalytics.tsx` (kept `google-analytics-init` + Consent Mode v2 at `afterInteractive` while loading external `gtag/js` via `lazyOnload`)
+  - `components/TawkChat.tsx` (aligned button label semantics via mobile `.sr-only` and increased passive no-interaction idle timer to `10000ms`)
+- **Test Results:**
+  - `npx tsc --noEmit`: Passed (`exit 0`)
+  - `npm run build`: Passed (`exit 0`, `55/55` static pages, `/` First Load JS reduced `180 kB` -> `160 kB`)
+  - `npm test`: `61 passed, 1 failed` (`exit 1`; pre-existing failure in test #7 `config.pickupLocations.includes('Denver, CO')` vs protected `lib/companyConfig.ts`; zero regressions)
+  - `git diff --check`: Passed (`exit 0`)
+  - Lighthouse (`next start` production build): Mobile & Desktop Accessibility `100` (`0` failed audits across 3 runs each), SEO `100`; Mobile Performance improved `72 -> 79` median (TBT `1,070ms -> 644ms`, SI `3.5s -> 1.76s`; single post-`GoogleAnalytics.tsx`-restore verification run `Perf 75 / A11y 100 / TBT 809ms / CLS 0`); Desktop Performance `100` (`TBT 4ms` median, `CLS 0.0025`).
+  - SSR HTML completeness, progressive scroll rendering, hero carousel, dropdowns/drawers, Quick View/Wishlist/Cart, PDP sticky controls, and `/admin/login` isolation verified on `next start`.
+
 ### Stage 6 — Responsive Refinement & Visual Polish (`2026-12-02`)
 - **Theme Version:** `2.0.0` (`development`)
 - **Base Commit / Rollback Reference:** `storefront-v1.0.0` (`355559f`) / Stage 5 (`8c6b90d`)

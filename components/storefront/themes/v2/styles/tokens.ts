@@ -31,8 +31,8 @@ export const V2_COLORS = {
   },
   text: {
     primary: '#18231F',
-    muted: '#5B655F',
-    subtle: '#737C75',
+    muted: '#525C56',
+    subtle: '#5E6861',
     onDark: '#FFFFFF',
     onDarkMuted: '#D6E4DC',
   },

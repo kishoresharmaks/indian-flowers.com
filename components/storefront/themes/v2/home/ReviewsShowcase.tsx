@@ -94,7 +94,11 @@ export default function ReviewsShowcase({ initialReviews }: V2ReviewsShowcasePro
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-0.5 text-amber-500" aria-label={`${review.rating || 5} out of 5 stars`}>
+                  <div
+                    role="img"
+                    className="flex items-center gap-0.5 text-amber-500"
+                    aria-label={`${review.rating || 5} out of 5 stars`}
+                  >
                     {Array.from({ length: review.rating || 5 }, (_, sIdx) => (
                       <Star key={sIdx} className="w-4 h-4 fill-amber-400 text-amber-500" aria-hidden="true" />
                     ))}

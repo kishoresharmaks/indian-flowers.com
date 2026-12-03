@@ -89,7 +89,7 @@ export default function CustomOrderSection() {
       <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1680px] 3xl:max-w-[1820px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12">
         {/* Section Header */}
         <div className="text-center max-w-2xl xl:max-w-3xl mx-auto mb-10 sm:mb-14 space-y-2">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-[#C85A78]">
+          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.12em] text-[#A83D5A]">
             Bespoke Ceremonies &amp; Celebrations
           </span>
           <h2 className="text-2xl sm:text-3xl lg:text-4xl text-[#0B3B24] font-bold tracking-[-0.03em]">
@@ -393,7 +393,7 @@ export default function CustomOrderSection() {
                     <span>{isSubmitting ? 'Submitting Inquiry...' : 'Submit Custom Floral Request'}</span>
                   </button>
 
-                  <p className="text-[11px] text-gray-400 text-center font-normal">
+                  <p className="text-[11px] text-gray-600 text-center font-normal">
                     We will never share your contact details. All orders confirmed with custom invoice in USD.
                   </p>
                 </form>

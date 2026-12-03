@@ -92,7 +92,7 @@ export default function TawkChat({
     for (const ev of events) {
       window.addEventListener(ev, trigger, { once: true, passive: true });
     }
-    idleTimer = setTimeout(trigger, 4500);
+    idleTimer = setTimeout(trigger, 10000);
 
     return cleanupListeners;
   }, [pathname]);
@@ -299,12 +299,12 @@ export default function TawkChat({
             '_blank'
           );
         }}
-        aria-label="Live Florist Chat"
         title="Live Florist Chat (Online)"
         className="group flex items-center justify-center cursor-pointer active:scale-95 transition-all duration-200 h-11 w-11 rounded-full bg-gradient-to-r from-[#0B3B24] to-[#134633] text-white text-xs font-semibold shadow-[0_8px_20px_rgba(11,59,36,0.35)] border-2 border-white/90 hover:scale-105 md:w-auto md:h-[52px] md:px-4 md:py-2 md:gap-3 md:rounded-full md:border md:border-white/30 md:shadow-[0_10px_28px_rgba(11,59,36,0.35),0_2px_8px_rgba(0,0,0,0.1)] md:hover:border-white/60 md:hover:shadow-[0_14px_36px_rgba(11,59,36,0.5)] md:hover:-translate-y-0.5 md:hover:scale-100"
       >
         {/* Mobile View: Compact circular trigger so it never overlaps centered mobile typography */}
         <span className="relative flex md:hidden items-center justify-center">
+          <span className="sr-only">Live Florist Chat</span>
           <MessageSquare className="w-5 h-5 text-emerald-300" aria-hidden="true" />
           <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />

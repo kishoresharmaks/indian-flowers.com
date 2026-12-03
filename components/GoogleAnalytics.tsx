@@ -81,7 +81,7 @@ export default function GoogleAnalytics({
     <>
       <Script
         id="google-tag-manager-gtag"
-        strategy="afterInteractive"
+        strategy="lazyOnload"
         src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
       />
       <Script

@@ -411,7 +411,7 @@ export default function ProductDetail({
             {/* Header: Category Eyebrow, Title & Reviews */}
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs uppercase tracking-[0.14em] font-bold text-[#C85A78]">
+                <span className="text-xs uppercase tracking-[0.14em] font-bold text-[#A83D5A]">
                   {product.category || 'Fresh Blooms'}
                 </span>
                 <span className="text-stone-300">•</span>
@@ -806,7 +806,7 @@ export default function ProductDetail({
           <div className="mt-16 pt-10 border-t border-stone-200 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#C85A78]">
+                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#A83D5A]">
                   Complete Your Ceremony
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-[#0B3B24] tracking-tight mt-0.5">

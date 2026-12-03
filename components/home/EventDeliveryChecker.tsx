@@ -223,7 +223,7 @@ export default function EventDeliveryChecker({ onCheckSuccess }: EventDeliveryCh
                   <PhoneCall className="w-3 h-3 text-[#0B3B24]" />
                   <span>Call {URGENT_PHONE_SHORT}</span>
                 </a>
-                <span className="text-stone-400 text-[10px]">or</span>
+                <span className="text-stone-600 text-[10px] font-medium">or</span>
                 <a
                   href={URGENT_WHATSAPP}
                   target="_blank"

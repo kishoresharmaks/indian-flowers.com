@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -16,13 +17,14 @@ import BrandLogo from '@/components/BrandLogo';
 import PredictiveSearch from '@/components/search/PredictiveSearch';
 import AnnouncementBar from './AnnouncementBar';
 import DesktopNav from './DesktopNav';
-import MobileNav from './MobileNav';
 import { adaptCategoriesForNav } from '../../../shared/data-adapters/catalogAdapter';
 import type {
   StorefrontCategory,
   StorefrontCustomer,
   StorefrontHeaderProps,
 } from '../../../shared/contracts/storefront';
+
+const MobileNav = dynamic(() => import('./MobileNav'), { ssr: false });
 
 export default function StoreHeader({
   cartItemCount,
@@ -49,6 +51,7 @@ export default function StoreHeader({
   const accountDropdownRef = useRef<HTMLDivElement>(null);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [hasOpenedMobileMenu, setHasOpenedMobileMenu] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -156,6 +159,9 @@ export default function StoreHeader({
   const activeSearchQuery = searchQuery !== undefined ? searchQuery : internalSearch;
 
   const setMenuOpen = (open: boolean) => {
+    if (open) {
+      setHasOpenedMobileMenu(true);
+    }
     setIsMobileMenuOpen(open);
     onMenuToggle?.(open);
   };
@@ -355,14 +361,14 @@ export default function StoreHeader({
                 <button
                   type="button"
                   onClick={handleCart}
-                  aria-label={`Open shopping cart (${activeCartCount} items)`}
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--sf-v2-brand-950)] hover:bg-[var(--sf-v2-brand-900)] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Cart</span>
+                  <span className="sr-only sm:not-sr-only">Cart </span>
                   <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--sf-v2-rose-700)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {activeCartCount}
                   </span>
+                  <span className="sr-only"> {activeCartCount === 1 ? 'item' : 'items'} in shopping cart</span>
                 </button>
               </div>
             </div>
@@ -377,22 +383,24 @@ export default function StoreHeader({
         />
       </header>
 
-      <MobileNav
-        isOpen={isMobileMenuOpen}
-        onClose={() => setMenuOpen(false)}
-        triggerRef={menuTriggerRef}
-        categories={activeCategories}
-        customer={activeCustomer}
-        storeName={storeName}
-        storeTagline={storeTagline}
-        storePhone={storePhone}
-        searchQuery={activeSearchQuery}
-        onSearchChange={handleSearchChange}
-        onSearchSubmit={handleSearchSubmit}
-        onSelectCategory={onSelectCategory}
-        onTrackClick={handleTrack}
-        onSignOut={handleSignOut}
-      />
+      {hasOpenedMobileMenu && (
+        <MobileNav
+          isOpen={isMobileMenuOpen}
+          onClose={() => setMenuOpen(false)}
+          triggerRef={menuTriggerRef}
+          categories={activeCategories}
+          customer={activeCustomer}
+          storeName={storeName}
+          storeTagline={storeTagline}
+          storePhone={storePhone}
+          searchQuery={activeSearchQuery}
+          onSearchChange={handleSearchChange}
+          onSearchSubmit={handleSearchSubmit}
+          onSelectCategory={onSelectCategory}
+          onTrackClick={handleTrack}
+          onSignOut={handleSignOut}
+        />
+      )}
     </>
   );
 }

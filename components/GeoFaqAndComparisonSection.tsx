@@ -43,7 +43,7 @@ export default function GeoFaqAndComparisonSection({
       <div className="w-full max-w-7xl xl:max-w-[1400px] 2xl:max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12">
         {/* Intro */}
         <div className="max-w-3xl">
-          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#C85A78] block">
+          <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#A83D5A] block">
             USA Cold-Chain Specifications &amp; Buyer Guide
           </span>
           <h2
@@ -52,7 +52,7 @@ export default function GeoFaqAndComparisonSection({
           >
             {headingLabel}
           </h2>
-          <p className="text-sm sm:text-base text-[#6B7280] mt-2 leading-relaxed">
+          <p className="text-sm sm:text-base text-[#525B66] mt-2 leading-relaxed">
             Every fresh Indian flower string, Jai Mala wedding garland, and sacred pooja leaf order is shipped in insulated thermal boxes with ice gel packs from our Fontana, California HQ and Midwest branch, with 7–10 days advance cooling prep. Need help timing a Muhurtham? Call{' '}
             <a
               href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}
@@ -72,7 +72,7 @@ export default function GeoFaqAndComparisonSection({
               <h3 className="text-base sm:text-lg font-bold tracking-[-0.02em] text-[#134633]">
                 Indian Wedding &amp; Temple Garland Length Comparison (USD)
               </h3>
-              <p className="text-xs text-[#6B7280] mt-0.5">
+              <p className="text-xs text-[#525B66] mt-0.5">
                 Compare standard US drape lengths for bride/groom Jai Malas, temple deities, and doorway ceremonies.
               </p>
             </div>
@@ -122,7 +122,7 @@ export default function GeoFaqAndComparisonSection({
               <h3 className="text-base sm:text-lg font-bold tracking-[-0.02em] text-[#134633]">
                 Cold-Chain Delivery vs. Regional Hub Local Pickup
               </h3>
-              <p className="text-xs text-[#6B7280] mt-0.5">
+              <p className="text-xs text-[#525B66] mt-0.5">
                 How advance harvest reservation, thermal insulation, and city pickup hubs keep flowers farm-fresh across the US.
               </p>
             </div>
@@ -174,7 +174,7 @@ export default function GeoFaqAndComparisonSection({
               <h3 className="text-[20px] sm:text-[24px] font-bold tracking-[-0.03em] text-[#0B3B24]">
                 Frequently Asked Questions
               </h3>
-              <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
+              <p className="text-xs sm:text-sm text-[#525B66] mt-0.5">
                 Direct answers on cooling windows, US pickup locations, freshness storage, and ceremony sizing.
               </p>
             </div>

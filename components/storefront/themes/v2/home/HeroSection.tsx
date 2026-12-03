@@ -198,7 +198,7 @@ export default function HeroSection({
         </div>
 
         {activeSlides.length > 1 && (
-          <div className="flex items-center justify-center gap-1.5 -mt-1">
+          <div className="flex items-center justify-center gap-1 -mt-1">
             {activeSlides.map((_, idx) => (
               <button
                 key={idx}
@@ -209,12 +209,17 @@ export default function HeroSection({
                 }}
                 aria-label={`View banner ${idx + 1}`}
                 aria-current={idx === currentSlide ? 'true' : undefined}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === currentSlide
-                    ? 'w-6 bg-[var(--sf-v2-brand-900)]'
-                    : 'w-2 bg-[var(--sf-v2-brand-900)]/25 hover:bg-[var(--sf-v2-brand-900)]/50'
-                }`}
-              />
+                className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--sf-v2-brand-700)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`block h-2 rounded-full transition-all ${
+                    idx === currentSlide
+                      ? 'w-6 bg-[var(--sf-v2-brand-900)]'
+                      : 'w-2 bg-[var(--sf-v2-brand-900)]/30 hover:bg-[var(--sf-v2-brand-900)]/55'
+                  }`}
+                />
+              </button>
             ))}
           </div>
         )}
