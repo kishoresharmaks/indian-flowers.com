@@ -10,7 +10,7 @@ import FloatingCartBar from '@/components/FloatingCartBar';
 import GeoFaqAndComparisonSection from '@/components/GeoFaqAndComparisonSection';
 import { dispatchItemAdded } from '@/components/ItemAddedNotification';
 import { PublicStorefrontSettings } from '@/lib/storefrontData';
-import { ChevronLeft, ChevronRight, ArrowUpDown, Sparkles, ShoppingBag } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowUpDown, Sparkles, ShoppingBag, MessageCircle } from 'lucide-react';
 
 export interface SubcategoryItemWithCount {
   name: string;
@@ -335,6 +335,19 @@ export default function CategoryClientPage({
                   ? `Explore our handcrafted collection of authentic ${categoryName.toLowerCase()} from our ${parentCategory.name.toLowerCase()} selection. Shipped fresh via priority cold-chain delivery nationwide across the United States.`
                   : `Explore our handcrafted collection of authentic ${categoryName.toLowerCase()}. Shipped fresh via priority cold-chain delivery nationwide across the United States.`)}
             </p>
+            <div className="mt-4">
+              <a
+                href={`https://wa.me/19098341722?text=${encodeURIComponent(
+                  `Namaste! I would like to talk to a wedding florist about ${categoryName}.`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-white text-[#0B3B24] border border-emerald-200/80 shadow-xs hover:bg-emerald-50 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 text-emerald-700" />
+                <span>Talk to Wedding Florist</span>
+              </a>
+            </div>
             <div className="mt-4 flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-emerald-200/80">
               <span>{totalCount} {totalCount === 1 ? 'Product Available' : 'Products Available'}</span>
               <span>•</span>

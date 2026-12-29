@@ -255,7 +255,7 @@ export default function EventDeliveryChecker({ onCheckSuccess }: EventDeliveryCh
                     ) : (
                       <>Fresh flower orders normally require a 10-day advance cooling &amp; preparation period.</>
                     )}{' '}
-                    For emergency rush orders, please contact our florist team immediately to verify same-day flight cargo
+                    For emergency rush orders, please contact our wedding florist team immediately to verify same-day flight cargo
                     or priority overnight availability.
                   </p>
                 </div>

@@ -501,7 +501,7 @@ export default function ProductDetail({
                   </span>
                 </div>
                 <p className="text-stone-700 leading-relaxed text-[12px]">
-                  Fresh jasmine strands and handcrafted wedding garlands are picked and strung 24–48 hours prior to your event date. A minimum 10-day advance cooling &amp; preparation lead time is required for harvesting and reservation of cold-chain air cargo (FedEx / Southwest). For urgent orders needed sooner, please contact our florist team directly.
+                  Fresh jasmine strands and handcrafted wedding garlands are picked and strung 24–48 hours prior to your event date. A minimum 10-day advance cooling &amp; preparation lead time is required for harvesting and reservation of cold-chain air cargo (FedEx / Southwest). For urgent orders needed sooner, please contact our wedding florist team directly.
                 </p>
               </div>
             </div>
